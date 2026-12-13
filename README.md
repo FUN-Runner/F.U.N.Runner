@@ -1,0 +1,33 @@
+# F.U.N. Runner — arcade prototype v0.3
+
+Fast Underground Network Runner
+
+An original, dependency-free browser game inspired by the 1989 polygon arcade racer. This iteration is a playable vertical slice / six-course campaign and deterministic endless mode, not a finished commercial remake.
+
+## Play
+Open `index.html` in a desktop browser, or serve this directory with `python -m http.server 8000` and open `http://localhost:8000`. No external assets or packages are required. The standalone HTML contains the entire game.
+
+- Arrow keys or A/D: steer. Forward acceleration is automatic.
+- Space or Z / left mouse button: fire.
+- X or Shift / right mouse button: use a shockwave.
+- Enter / arrow keys or click: menus and service selections.
+- P or Esc: pause/resume; M: mute.
+- Optional mouse steering in Options. Move pointer left/right of screen center.
+
+Choose Vector, Viper or Bulwark before starting. Collect stars, hit hyperspeed plates, use ramps and shockwaves, reach the finish before time expires. Star targets award an extra shockwave; missing a target does not fail a completed course. Credits buy three levels of each of five upgrades. The vehicle pulls onto a trackside service platform after finishing; the camera elevates, the side panel slides in, and the vehicle mesh shows animated parts being fitted. Upgrades remain attached during future runs; hull is restored for the next course. High score, vehicle and options are saved locally when browser storage is available.
+
+## Source / build
+`src/core.js` constants, vehicle stats, upgrade catalog; `tracks.js` authored and seeded layouts; `game.js` simulation and state flow; `audio.js` procedural soundtrack, effects and browser speech; `vehicle.js` polygon mesh and assembly animation; `render.js` software-style flat polygon projection and bitmap UI; `main.js` input and 120 Hz fixed simulation.
+
+Run `node build.mjs` to regenerate standalone `index.html` from the modules and HTML template.
+
+## Verification
+`node tests/game.mjs`: 338 assertions for track continuity, deterministic endless generation, training course completion on all vehicles, purchase effects, animation lock, retries and persistence between courses. `python tests/browser.py`: Chromium smoke test (requires Python Playwright and `/usr/bin/chromium`); verifies actual rendered flow from menu to vehicle selection, launch, forced finish, service purchase and next course. The browser test injects the standalone HTML to avoid file URL restrictions in the test environment. Manual obstacle and steering balance testing of the remaining courses and listening tests of browser speech/music remain outstanding. No original arcade ROM or game assets included.
+
+## v0.3 changes
+- Closed octagonal transport bodies, raised cockpits, integrated fenders, turret mounts and dithered contact shadows. Shared mesh retains all bolt-on parts and pit animations.
+- Stronger vehicle tradeoffs: Vector balanced; Viper acceleration/control with weak laser and hull; Bulwark heavy armor/laser at the expense of handling and acceleration.
+- Extended six authored layouts with deterministic mirrored and elevation-varied legs; endless sectors remain seeded. This is a length/pace revision, not six wholly new authored layouts.
+- Base speed and acceleration increased; finer track geometry, rapidly passing rail/tunnel markings, and warm contrasting road/tunnel surfaces.
+- Continuous portal approach and exit: road cross-section blends over 650 units to exactly match the lower vertices of the 16-sided tunnel; physics follows the same road surface.
+- All 18 unobstructed base-vehicle runs and six idealized progressively upgraded Viper runs with all boost plates fall in the 30–90 second target. Actual human times and difficulty require playtesting.
