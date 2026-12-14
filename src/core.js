@@ -245,10 +245,22 @@ const TR = (() => {
       // A boosted craft destroys drones and plain blocks on contact. Armoured
       // blocks and gates still hit it, and end the boost, unless this is true.
       passesBarriers: false,
-      duration: 2.1, // s, times the ship boost factor
-      multiplier: 1.65, // times top speed
-      accel: 2200, // u/s^2 while boosted
-      score: 100,
+      // A boost lasts about 4.5 s: speed climbs to `multiplier` times cruise
+      // over `ramp`, holds for `hold` (times the ship's boost factor), then
+      // falls back to cruise over `decay`. Another pad during a boost starts
+      // the hold again.
+      multiplier: 1.4,
+      ramp: 0.5,
+      hold: 2.5,
+      decay: 1.5,
+      // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
+      padScore: 200,
+    },
+    // Hitting an armoured obstacle. Speed drops to speedShare of cruise and
+    // climbs back over about `recovery` seconds. Lesser hits only dip.
+    crash: {
+      speedShare: 0.3,
+      recovery: 5,
     },
     score: {
       star: 50, // points per star, times the chain multiplier

@@ -246,10 +246,22 @@ const TR = (() => {
       // A boosted craft destroys drones and plain blocks on contact. Armoured
       // blocks and gates still hit it, and end the boost, unless this is true.
       passesBarriers: false,
-      duration: 2.1, // s, times the ship boost factor
-      multiplier: 1.65, // times top speed
-      accel: 2200, // u/s^2 while boosted
-      score: 100,
+      // A boost lasts about 4.5 s: speed climbs to `multiplier` times cruise
+      // over `ramp`, holds for `hold` (times the ship's boost factor), then
+      // falls back to cruise over `decay`. Another pad during a boost starts
+      // the hold again.
+      multiplier: 1.4,
+      ramp: 0.5,
+      hold: 2.5,
+      decay: 1.5,
+      // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
+      padScore: 200,
+    },
+    // Hitting an armoured obstacle. Speed drops to speedShare of cruise and
+    // climbs back over about `recovery` seconds. Lesser hits only dip.
+    crash: {
+      speedShare: 0.3,
+      recovery: 5,
     },
     score: {
       star: 50, // points per star, times the chain multiplier
@@ -1248,6 +1260,12 @@ const TR = (() => {
         this.track.roadProfile(z).w - this.halfWidth - T.flat.wallMargin,
       );
     }
+    // How long one pad's boost lasts: ramp, hold (longer with a better
+    // boost stat), decay.
+    get boostTime() {
+      const B = T.boost;
+      return B.ramp + B.hold * this.stat.boost + B.decay;
+    }
     get stat() {
       return stats(this.ship, this.up);
     }
@@ -1278,6 +1296,8 @@ const TR = (() => {
         bank: 0,
         tube: false,
         roll: 0,
+        crash: 0,
+        boostChain: 0,
         sx: 0,
         sy: RS,
       };
@@ -1488,7 +1508,11 @@ const TR = (() => {
       p.boost = 0;
       p.inv = T.damage.invulnerable;
       p.armor = Math.max(0, p.armor - d);
-      p.v *= slow;
+      if (o.kind === "armored") {
+        // A hard stop, and a slow climb back to speed.
+        p.v = Math.min(p.v, T.crash.speedShare * this.stat.speed);
+        p.crash = T.crash.recovery;
+      } else p.v *= slow;
       this.chain = 0;
       this.flash = 0.35;
       this.shake = 5;
@@ -1880,14 +1904,29 @@ const TR = (() => {
       }
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
+      if (!p.boost) p.boostChain = 0;
       p.inv = Math.max(0, p.inv - dt);
       p.cool -= dt;
-      const target = s.speed * (boosted ? T.boost.multiplier : 1);
-      p.v += clamp(
-        target - p.v,
-        -T.speed.brake * dt,
-        (boosted ? T.boost.accel : s.accel) * dt,
-      );
+      // Target speed: cruise; while boosted, the boost multiple, easing back
+      // to cruise over the last `decay` seconds.
+      const B = T.boost,
+        target =
+          s.speed *
+          (boosted
+            ? 1 + (B.multiplier - 1) * Math.min(1, p.boost / B.decay)
+            : 1);
+      // Acceleration: the ship's own; a boost adds enough to reach full boost
+      // speed from cruise in `ramp`; after an armoured crash it is held down
+      // so that the climb back to cruise takes about `recovery` seconds.
+      let accel = s.accel;
+      if (boosted)
+        accel = Math.max(accel, ((B.multiplier - 1) * s.speed) / B.ramp);
+      else if (p.crash > 0) {
+        accel = ((1 - T.crash.speedShare) * s.speed) / T.crash.recovery;
+        p.crash = p.v >= s.speed ? 0 : p.crash - dt;
+      }
+      if (boosted) p.crash = 0;
+      p.v += clamp(target - p.v, -T.speed.brake * dt, accel * dt);
       const old = p.z;
       p.z += p.v * dt;
       this.time -= dt;
@@ -1972,10 +2011,15 @@ const TR = (() => {
           case "boost":
             if (!o.used && same && dist < T.radius.boost) {
               o.used = true;
-              p.boost = T.boost.duration * s.boost;
+              // Start the hold again, and count the pad in the chain.
+              p.boost = this.boostTime;
+              p.boostChain = (p.boostChain || 0) + 1;
               this.boosts++;
-              this.score += T.boost.score;
-              this.say("HYPERSPEED", "boost");
+              this.score += T.boost.padScore * p.boostChain;
+              this.say(
+                p.boostChain > 1 ? "HYPERSPEED X" + p.boostChain : "HYPERSPEED",
+                "boost",
+              );
             }
             break;
           case "shock":

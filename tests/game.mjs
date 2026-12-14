@@ -146,7 +146,7 @@ for (let i = 0; i < 6; i++) {
     k = 0;
   while (g.mode === "play" && n < 120 * 95) {
     if (pads[k] && g.p.z >= pads[k].z) {
-      g.p.boost = TR.TUNING.boost.duration * g.stat.boost;
+      g.p.boost = g.boostTime;
       k++;
     }
     g.update(TR.STEP);
@@ -216,7 +216,7 @@ const straightTube = (ship = 0, up = {}) => {
   g.hold = (control, boosted = false) => {
     g.p.z = z;
     g.time = 99;
-    if (boosted) g.p.boost = 1;
+    if (boosted) g.p.boost = 4; // held in the full-speed part of a boost
     g.update(TR.STEP, control);
   };
   return g;
@@ -433,6 +433,122 @@ for (const [ship, up, label] of [
     "camRollFactor 1 rolls the camera with the craft",
   );
   TR.TUNING.camRollFactor = saved;
+}
+// ---- Phase 2: stakes ----
+{
+  const B = TR.TUNING.boost,
+    C = TR.TUNING.crash;
+  // One boost pad: up to 1.4 times cruise in about half a second, held,
+  // then back to cruise; about 4.5 s in all.
+  const pad = (g) => ({
+    kind: "boost",
+    z: g.p.z + 5,
+    a: g.p.a,
+    x: g.p.sx,
+    y: TR.RS,
+    env: "tube",
+    len: 180,
+    width: 35,
+  });
+  let g = straightTube();
+  const cruise = g.stat.speed;
+  g.objects = [pad(g)];
+  const score = g.score;
+  let t = 0,
+    reached = null,
+    left = null,
+    ended = null;
+  while (t < 8 && ended === null) {
+    g.hold(0);
+    t += TR.STEP;
+    if (reached === null && g.p.v >= cruise * B.multiplier * 0.995) reached = t;
+    if (
+      reached !== null &&
+      left === null &&
+      g.p.v < cruise * B.multiplier * 0.995
+    )
+      left = t;
+    if (left !== null && g.p.boost === 0) ended = t;
+  }
+  check(
+    Math.max(...[g.p.v]) <= cruise * B.multiplier + 1 && reached !== null,
+    "a boost reaches 1.4 times cruise",
+  );
+  check(
+    reached > 0.35 && reached < 0.65,
+    `boost ramps up in about 0.5 s (${reached})`,
+  );
+  check(
+    left - reached > 2.2 && left - reached < 2.8,
+    "boost holds for about 2.5 s",
+  );
+  check(ended > 4.2 && ended < 4.8, `a boost lasts about 4.5 s (${ended})`);
+  check(Math.abs(g.p.v - cruise) < 30, "and ends back at cruise speed");
+  // Chained pads: the hold restarts and the pads score 200, 400, 600.
+  g = straightTube();
+  const scores = [];
+  for (let n = 0; n < 3; n++) {
+    g.objects = [pad(g)];
+    const before = g.score;
+    g.hold(0);
+    scores.push(Math.round(g.score - before - g.p.v * TR.STEP * 0.025));
+    check(
+      Math.abs(g.p.boost - g.boostTime) < 0.02,
+      "a pad during a boost restarts the hold",
+    );
+    for (let i = 0; i < 120; i++) g.hold(0);
+  }
+  check(
+    scores.join() === "200,400,600",
+    "chained pads score 200, 400, 600: " + scores,
+  );
+  for (let i = 0; i < 120 * 5; i++) g.hold(0);
+  g.objects = [pad(g)];
+  const again = g.score;
+  g.hold(0);
+  check(
+    Math.round(g.score - again - g.p.v * TR.STEP * 0.025) === 200,
+    "the chain resets when the boost ends",
+  );
+  // An armoured crash: down to about 30% of cruise, about 5 s to recover.
+  // A plain block only dips the speed.
+  const crash = (kind) => {
+    const c = straightTube();
+    c.objects = [
+      {
+        kind,
+        z: c.p.z + 5,
+        a: c.p.a,
+        x: c.p.sx,
+        y: TR.RS,
+        env: "tube",
+        len: 75,
+        hp: 99,
+      },
+    ];
+    c.hold(0);
+    const after = c.p.v;
+    let back = 0;
+    while (c.p.v < cruise * 0.98 && back < 12) {
+      c.hold(0);
+      back += TR.STEP;
+    }
+    return { after, back };
+  };
+  const hard = crash("armored"),
+    soft = crash("block");
+  check(
+    Math.abs(hard.after - C.speedShare * cruise) < 20,
+    "an armoured crash drops speed to about 30% of cruise",
+  );
+  check(
+    hard.back > 4.3 && hard.back < 5.3,
+    `and takes about 5 s to recover (${hard.back.toFixed(1)})`,
+  );
+  check(
+    soft.after > 0.5 * cruise && soft.back < 1.5,
+    "a lesser hit is only a brief dip",
+  );
 }
 // ---- The credit tally before the shop ----
 {
