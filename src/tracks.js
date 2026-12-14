@@ -2,6 +2,20 @@
    Lanes are normalized [-1,1]; positive is right. */
 (() => {
   const { PI, TAU, R, RS, clamp, lerp, rng, TUNING } = TR;
+  // The push toward the outside wall from a bend of the given strength
+  // (-1..1), in rad/s^2. It grows with speed and is capped so that by itself
+  // it holds a craft just short of vertical. Shared by the game and by the
+  // natural line, so the two always agree.
+  TR.bendPush = (bend, speedRatio) => {
+    const q = TUNING.tunnel;
+    return (
+      Math.sign(bend) *
+      Math.min(
+        Math.abs(bend) * q.bendForce * Math.pow(speedRatio, q.bendSpeedPower),
+        q.floorPull * Math.sin(q.naturalMaxAngle),
+      )
+    );
+  };
   const F = (l, b = 0, h = 0, w = 145) => ({ type: "flat", l, b, h, w });
   const T = (l, b = 0, h = 0) => ({ type: "tube", l, b, h, w: 145 });
   const A = (z, lane = 0, n = 7, drift = 0) => ["stars", z, lane, n, drift];
@@ -93,7 +107,7 @@
         F(2400, -0.2),
       ],
       events: [
-        A(400, -0.2, 8),
+        A(400, -0.5, 8),
         D(1600, -0.2, 2),
         Q(2400, 0),
         A(3100, 0, 8, -0.6),
@@ -111,7 +125,7 @@
         B(14400, 0.3),
         A(15100, 0.3, 8, -0.3),
         C(16600),
-        A(17000, 0, 8),
+        A(17000, 0.4, 8),
       ],
     },
     {
@@ -438,20 +452,45 @@
     track.bendAt = (z) =>
       clamp(track.path(z).bend * TUNING.tunnel.bendScale, -1, 1);
     // The natural line: the angle from the floor (rad, positive up the left
-    // wall) where a craft at cruise speed rides with no steering. Bends push
-    // it up the outside wall. Zero outside tunnels.
-    track.naturalAngle = (z) => {
-      if (track.segAt(z).type !== "tube") return 0;
+    // wall) where a craft rides with no steering. Bends push it up the outside
+    // wall. Zero outside tunnels. It is found by flying each tunnel hands-off
+    // at naturalSpeed with the game's own forces, entering on the floor, so
+    // it is where a craft that never steers really is, lag and all.
+    const NATURAL_STEP = 10;
+    const naturalLines = new Map();
+    const naturalLine = (seg) => {
+      let line = naturalLines.get(seg);
+      if (line) return line;
       const q = TUNING.tunnel,
-        limit = Math.sin(q.naturalMaxAngle);
-      return Math.asin(
-        clamp((q.bendForce * track.bendAt(z)) / q.floorPull, -limit, limit),
-      );
+        dt = NATURAL_STEP / TUNING.track.naturalSpeed;
+      line = [0];
+      let theta = 0,
+        spin = 0;
+      for (let z = seg.z0; z < seg.z1; z += NATURAL_STEP) {
+        spin +=
+          (TR.bendPush(track.bendAt(z), 1) -
+            q.floorPull * Math.sin(theta) -
+            spin * q.dampCoast) *
+          dt;
+        theta += spin * dt;
+        line.push(theta);
+      }
+      naturalLines.set(seg, line);
+      return line;
+    };
+    track.naturalAngle = (z) => {
+      const seg = track.segAt(z);
+      if (seg.type !== "tube" || z < seg.z0) return 0;
+      const line = naturalLine(seg),
+        at = (z - seg.z0) / NATURAL_STEP,
+        i = Math.min(line.length - 2, Math.floor(at));
+      return lerp(line[i], line[i + 1], clamp(at - i, 0, 1));
     };
     // Tunnel objects sit on the natural line, offset by their authored lane
     // (positive lane is toward the right). Road objects use the lane directly.
-    const add = (kind, z, lane, props = {}) => {
-      if (z >= len - 100 || z < 0) return;
+    // `theta` (rad from the floor) overrides the lane-based angle in a tunnel.
+    const add = (kind, z, lane, props = {}, theta) => {
+      if (z >= len - 100 || z < 0) return null;
       const seg = track.segAt(z),
         // Things to collect stay within reach, below objectMaxAngle. Obstacles
         // and gates may sit anywhere round the tube, ceiling side included.
@@ -461,7 +500,7 @@
         a =
           PI / 2 +
           clamp(
-            track.naturalAngle(z) - lane * TUNING.tunnel.laneOffset,
+            theta ?? track.naturalAngle(z) - lane * TUNING.tunnel.laneOffset,
             -reach,
             reach,
           );
@@ -473,31 +512,159 @@
           seg.type === "tube"
             ? RS * Math.sin(a)
             : track.roadSurface(z, x) - (R - RS);
-      track.objects.push({ kind, z, lane, a, x, y, env: seg.type, ...props });
+      const o = { kind, z, lane, a, x, y, env: seg.type, ...props };
+      track.objects.push(o);
+      return o;
     };
+    const K = TUNING.track,
+      Q = TUNING.tunnel;
+    const inTube = (z) =>
+      z >= 0 && z < len - 100 && track.segAt(z).type === "tube";
+    // Pass 0: tunnel boost pads. One that would sit within padOffLine of the
+    // natural line is moved out to that distance: further the way it already
+    // leans, or toward the floor where that is out of reach.
+    const pads = [];
+    for (const [kind, z, lane] of def.events) {
+      if (kind !== "boost" || !inTube(z)) continue;
+      // Judge the line over the approach as well, so that stars leading to
+      // the pad can sit beside it all the way.
+      let natural = 0;
+      for (let at = z - 1400; at <= z; at += 100) {
+        const here = inTube(at) ? track.naturalAngle(at) : 0;
+        if (Math.abs(here) > Math.abs(natural)) natural = here;
+      }
+      const off = -lane * Q.laneOffset,
+        high = Math.abs(natural) > 0.5;
+      let move = 0;
+      if (Math.abs(off) < K.padOffLine || (high && off * natural > 0)) {
+        const side = high
+          ? -Math.sign(natural)
+          : Math.abs(off) > 0.1
+            ? Math.sign(off)
+            : pads.length % 2
+              ? 1
+              : -1;
+        move = side * Math.max(K.padOffLine, Math.abs(off)) - off;
+      }
+      pads.push({ z, lane, move });
+    }
+    // Pass 1: stars. Tunnel runs follow the natural line plus their authored
+    // lane, except "off-line" runs, which sit a fixed distance to one side of
+    // the line for their whole length so they take steering to collect:
+    // every run that leads to a moved pad (it goes where the pad went), and
+    // every starRunOffsetEvery-th of the rest.
+    const tubeStars = [];
+    let tubeRuns = 0,
+      shifted = 0;
     for (const [kind, z, lane, n = 1, drift = 0] of def.events) {
-      if (kind === "stars") {
-        for (let i = 0; i < n; i++)
-          add(
-            "star",
-            z + i * TUNING.track.starSpacing,
-            clamp(lane + (drift * i) / Math.max(1, n - 1), -0.9, 0.9),
+      if (kind !== "stars") continue;
+      const last = z + (n - 1) * K.starSpacing,
+        whole = inTube(z) && inTube(last);
+      const lanes = Array.from({ length: n }, (_, i) =>
+        clamp(lane + (drift * i) / Math.max(1, n - 1), -0.9, 0.9),
+      );
+      // side: +1 shifts toward the left wall, -1 toward the right.
+      let side = 0,
+        size = 0;
+      const pad =
+        whole &&
+        pads.find(
+          (p) =>
+            p.move &&
+            p.z > last &&
+            p.z < last + 1500 &&
+            Math.abs(p.lane - lanes[n - 1]) < 0.2,
+        );
+      if (pad) {
+        const off = -pad.lane * Q.laneOffset + pad.move;
+        side = Math.sign(off);
+        size = Math.abs(off);
+      } else if (whole && tubeRuns++ % K.starRunOffsetEvery === 1) {
+        const naturals = lanes.map((_, i) =>
+            track.naturalAngle(z + i * K.starSpacing),
+          ),
+          peak = naturals.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+        size = lerp(K.starRunOffsetMin, K.starRunOffsetMax, (shifted % 4) / 3);
+        // "Above" is further up the wall the bend pushes toward; it is used
+        // only where the whole run stays within reach. Where the line is
+        // near the floor, left and right alternate instead.
+        const up =
+            Math.abs(peak) > 0.15 ? Math.sign(peak) : shifted % 4 < 2 ? 1 : -1,
+          above =
+            shifted % 2 === 0 &&
+            Math.abs(peak) + size + 0.15 <= Q.objectMaxAngle;
+        side = above ? up : -up;
+        shifted++;
+      }
+      // If that side would put any star out of reach up the wall, use the
+      // floor side instead.
+      if (
+        side &&
+        lanes.some(
+          (l, i) =>
+            Math.abs(
+              track.naturalAngle(z + i * K.starSpacing) +
+                side * (size + 0.3 * Math.abs(l) * Q.laneOffset),
+            ) > Q.objectMaxAngle,
+        )
+      )
+        side = -side;
+      lanes.forEach((l, i) => {
+        const at = z + i * K.starSpacing;
+        // An off-line star keeps a little of its authored sway, always
+        // further from the line, never back toward it.
+        const off = side * (size + 0.3 * Math.abs(l) * Q.laneOffset);
+        const o = add(
+          "star",
+          at,
+          l,
+          side ? { offLine: off } : {},
+          side ? track.naturalAngle(at) + off : undefined,
+        );
+        if (o && o.env === "tube") tubeStars.push(o);
+      });
+    }
+    // Pass 2: everything else. Every onLineEvery-th tunnel obstacle or gate
+    // goes on the natural line, where a craft that never steers will meet it.
+    const starsNear = (z0, z1) =>
+      tubeStars.filter((o) => o.z >= z0 && o.z <= z1);
+    const clearOfStars = (z0, z1, theta) => {
+      const x = RS * Math.cos(PI / 2 + theta),
+        y = RS * Math.sin(PI / 2 + theta);
+      return starsNear(z0 - 350, z1 + 250).every(
+        (o) => Math.hypot(o.x - x, o.y - y) >= K.onLineClearance,
+      );
+    };
+    let hazards = 0,
+      onLine = 0;
+    const wantsLine = (z) => inTube(z) && onLine * K.onLineEvery < ++hazards;
+    for (const [kind, z, lane, n = 1, drift = 0] of def.events) {
+      if (kind === "stars") continue;
+      if (kind === "drone") {
+        const zs = Array.from({ length: n }, (_, i) => z + i * K.droneSpacing);
+        const line =
+          wantsLine(z) &&
+          zs.every(
+            (at) => inTube(at) && clearOfStars(at, at, track.naturalAngle(at)),
           );
-      } else if (kind === "drone") {
-        for (let i = 0; i < n; i++)
-          add(kind, z + i * TUNING.track.droneSpacing, lane, {
-            hp: 1,
-            phase: i * 1.5,
-            rad: 15,
-          });
+        if (line) onLine++;
+        zs.forEach((at, i) =>
+          add(
+            kind,
+            at,
+            lane,
+            { hp: 1, phase: i * 1.5, rad: 15, onLine: line },
+            line ? track.naturalAngle(at) : undefined,
+          ),
+        );
       } else if (kind === "ramp") {
         if (track.segAt(z).type === "flat") {
-          add(kind, z, lane, { ...TUNING.track.ramp });
+          add(kind, z, lane, { ...K.ramp });
           for (let i = 0; i < 3; i++) {
             const dz = 240 + i * 160;
             const speed = 1200,
               t = dz / speed;
-            add("star", z + TUNING.track.ramp.len + dz, lane, {
+            add("star", z + K.ramp.len + dz, lane, {
               y: RS - Math.max(18, 360 * t - 290 * t * t),
               air: true,
             });
@@ -506,17 +673,68 @@
       } else if (kind === "checkpoint") {
         add(kind, z, 0, { seconds: n });
       } else if (kind === "boost") {
-        add(kind, z, lane, { ...TUNING.track.boostPad });
+        const pad = pads.find((p) => p.z === z && p.lane === lane);
+        add(
+          kind,
+          z,
+          lane,
+          { ...K.boostPad },
+          pad && pad.move
+            ? track.naturalAngle(z) - lane * Q.laneOffset + pad.move
+            : undefined,
+        );
       } else if (kind === "gate") {
-        add(kind, z, lane, {
-          gap: TUNING.track.gateGap,
-          gapAngle: TUNING.tunnel.gateGapAngle,
-        });
+        // On the line means the barrier is: the opening sits to one side of
+        // it, toward the floor where the line runs high.
+        let theta;
+        if (wantsLine(z)) {
+          const natural = track.naturalAngle(z),
+            away = Q.gateGapAngle + K.gateOffLine,
+            first =
+              Math.abs(natural) > 0.5
+                ? -Math.sign(natural)
+                : hazards % 4 < 2
+                  ? 1
+                  : -1;
+          for (const side of [first, -first]) {
+            const centre = natural + side * away;
+            if (
+              Math.abs(centre) <= Q.objectMaxAngle &&
+              starsNear(z - 300, z + 300).every(
+                (o) =>
+                  Math.abs(TR.angle(o.a, PI / 2 + centre)) <=
+                  Q.gateGapAngle - 0.2,
+              )
+            ) {
+              theta = centre;
+              break;
+            }
+          }
+          if (theta !== undefined) onLine++;
+        }
+        add(
+          kind,
+          z,
+          lane,
+          {
+            gap: K.gateGap,
+            gapAngle: Q.gateGapAngle,
+            onLine: theta !== undefined,
+          },
+          theta,
+        );
       } else if (kind === "block" || kind === "armored") {
-        add(kind, z, lane, {
-          ...TUNING.track.block,
-          hp: kind === "armored" ? 99 : 2,
-        });
+        const line =
+          wantsLine(z) &&
+          clearOfStars(z, z + K.block.len, track.naturalAngle(z));
+        if (line) onLine++;
+        add(
+          kind,
+          z,
+          lane,
+          { ...K.block, hp: kind === "armored" ? 99 : 2, onLine: line },
+          line ? track.naturalAngle(z) : undefined,
+        );
       } else add(kind, z, lane);
     }
     for (let i = 1; i < segs.length; i++)

@@ -185,10 +185,15 @@ const TR = (() => {
     tunnel: {
       // Angular acceleration round the tube, in rad/s^2:
       //   steer + bend - floorPull * sin(angle) - damping * spin
-      steerForce: 21, // full steer at cruise speed
+      steerForce: 27.3, // full steer at cruise speed
       steerSpeedPower: 2, // steer scales with (speed / cruise) ^ this ...
       steerMinFactor: 0.3, // ... but never below this share
       handlingPower: 0.35, // steer scales with ship handling ^ this
+      // Above vertical, steering fades to this share at cruise speed (times
+      // the same speed factor, capped at 1), over ceilingGripSpan rad. It keeps
+      // an unboosted craft from steering itself over the ceiling on a straight.
+      ceilingGrip: 0.5,
+      ceilingGripSpan: 0.3,
       floorPull: 30, // pull back to the floor
       dampCoast: 7, // damping with no steering input
       dampSteer: 3.5, // damping while steering
@@ -293,6 +298,7 @@ const TR = (() => {
       tubeLiftFollow: 0.65,
     },
     track: {
+      naturalSpeed: 1200, // u/s; the cruise speed the natural line is flown at
       portalBlend: 650, // u over which a road blends into a tunnel mouth
       starSpacing: 132, // u between stars in a row
       droneSpacing: 210,
@@ -300,6 +306,22 @@ const TR = (() => {
       boostPad: { len: 180, width: 35 },
       gateGap: 0.46, // half-width of a gate opening, in lane units
       block: { len: 75, width: 23 },
+      // The hands-off line must not be the safe line. Every onLineEvery-th
+      // tunnel obstacle or gate blocks the natural line, unless stars lead
+      // straight into it. A gate then has its opening gateOffLine rad clear of
+      // the line.
+      onLineEvery: 2,
+      onLineClearance: 75, // u kept between an on-line obstacle and any star
+      gateOffLine: 0.3,
+      // Every starRunOffsetEvery-th tunnel star run is shifted off the natural
+      // line by starRunOffsetMin..Max rad, above or below it.
+      starRunOffsetEvery: 3,
+      starRunOffsetMin: 0.44, // 25 degrees
+      starRunOffsetMax: 0.7, // 40 degrees
+      // A tunnel boost pad is never closer to the natural line than this, so
+      // a craft that never steers gets no free boosts. A star run that leads
+      // to a moved pad moves with it.
+      padOffLine: 0.65, // rad
     },
   };
   const safeWrite = (key, val) => {

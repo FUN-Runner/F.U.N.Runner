@@ -257,7 +257,7 @@ for (let i = 0; i < TR.courses.length; i++) {
         Math.abs(
           TR.angle(o.a, Math.PI / 2) -
             TR.clamp(
-              t.naturalAngle(o.z) - o.lane * q.laneOffset,
+              t.naturalAngle(o.z) + (o.offLine ?? -o.lane * q.laneOffset),
               -q.objectMaxAngle,
               q.objectMaxAngle,
             ),
@@ -266,7 +266,7 @@ for (let i = 0; i < TR.courses.length; i++) {
     `course ${i + 1}: tunnel stars are placed from the natural line`,
   );
   highStars += stars.filter(
-    (o) => TR.angle(o.a, Math.PI / 2) * Math.sign(t.bendAt(o.z)) >= 60 * DEG,
+    (o) => TR.angle(o.a, Math.PI / 2) * Math.sign(t.bendAt(o.z)) >= 45 * DEG,
   ).length;
   check(
     stars.every(
@@ -357,23 +357,51 @@ for (const [ship, up, label] of [
   );
   TR.TUNING.camRollFactor = saved;
 }
-// Scripted players. For now their results are only recorded and printed;
-// Phase 2 turns them into pass/fail rules.
+// Scripted players. lineBot must finish every course without being hit.
+// noInputBot shows that the hands-off line is not the safe line: from course 2
+// on it is hit at least 3 times and collects under 60% of lineBot's stars.
+// Time limits become pass/fail rules in Phase 2.
 {
   const rows = [];
+  const results = {};
   for (const [name, bot] of [
     ["noInputBot", noInputBot],
     ["lineBot", lineBot],
   ])
-    for (let i = 0; i < TR.courses.length; i++) {
+    results[name] = TR.courses.map((_, i) => {
       const r = runBot(TR, i, bot);
       check(Number.isFinite(r.timeLeft), "bot run completes " + name + " " + i);
-      if (bot === lineBot) {
-        check(r.finished, `lineBot finishes course ${i + 1}`);
-        check(r.hits === 0, `nothing blocks the star line on course ${i + 1}`);
-      }
       rows.push({ bot: name, ...r });
-    }
+      return r;
+    });
   console.log(botTable(rows));
+  TR.courses.forEach((_, i) => {
+    const line = results.lineBot[i],
+      none = results.noInputBot[i];
+    check(line.finished, `lineBot finishes course ${i + 1}`);
+    check(line.hits === 0, `nothing blocks the star line on course ${i + 1}`);
+    if (i === 0) return;
+    check(
+      none.hits >= 3,
+      `course ${i + 1}: a craft that never steers is hit at least 3 times`,
+    );
+    check(
+      none.stars < 0.6 * line.stars,
+      `course ${i + 1}: never steering collects under 60% of lineBot's stars`,
+    );
+  });
+}
+// About half of the tunnel obstacles and gates block the natural line.
+for (let i = 0; i < TR.courses.length; i++) {
+  const hazards = TR.makeTrack(i).objects.filter(
+    (o) =>
+      o.env === "tube" &&
+      ["block", "armored", "drone", "gate"].includes(o.kind),
+  );
+  const share = hazards.filter((o) => o.onLine).length / hazards.length;
+  check(
+    share >= 0.25 && share <= 0.6,
+    `course ${i + 1}: about half the tunnel hazards are on the natural line`,
+  );
 }
 console.log(`${count} checks passed`);

@@ -431,22 +431,26 @@
         const q = T.tunnel;
         // Steering: stronger with speed, so only a boosted craft can carry
         // itself over the ceiling on a straight.
+        const speedGain = Math.pow(speedRatio, q.steerSpeedPower);
+        const above = Math.abs(angle(p.a, PI / 2)) - PI / 2;
+        const grip =
+          above > 0
+            ? lerp(
+                1,
+                Math.min(1, q.ceilingGrip * speedGain),
+                TR.smooth(above / q.ceilingGripSpan),
+              )
+            : 1;
         const steer =
           -control *
           q.steerForce *
           Math.pow(s.handling, q.handlingPower) *
-          Math.max(q.steerMinFactor, Math.pow(speedRatio, q.steerSpeedPower));
+          Math.max(q.steerMinFactor, speedGain) *
+          grip;
         // Bends push toward the outside wall (a right-hand bend pushes left).
         // The push is capped so that by itself it holds the craft just short
         // of vertical; steering adds to it or fights it.
-        const push =
-          Math.sign(bend) *
-          Math.min(
-            Math.abs(bend) *
-              q.bendForce *
-              Math.pow(speedRatio, q.bendSpeedPower),
-            q.floorPull * Math.sin(q.naturalMaxAngle),
-          );
+        const push = TR.bendPush(bend, speedRatio);
         const a =
           steer +
           push -
