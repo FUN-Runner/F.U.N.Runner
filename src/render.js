@@ -1,63 +1,1242 @@
-(()=>{
- const {W,H,PI,TAU,R,RS,clamp,lerp,SHIPS,UPGRADES}=TR;
- const glyphs={A:'01110/10001/10001/11111/10001/10001/10001',B:'11110/10001/10001/11110/10001/10001/11110',C:'01111/10000/10000/10000/10000/10000/01111',D:'11110/10001/10001/10001/10001/10001/11110',E:'11111/10000/10000/11110/10000/10000/11111',F:'11111/10000/10000/11110/10000/10000/10000',G:'01111/10000/10000/10111/10001/10001/01111',H:'10001/10001/10001/11111/10001/10001/10001',I:'11111/00100/00100/00100/00100/00100/11111',J:'00111/00010/00010/00010/10010/10010/01100',K:'10001/10010/10100/11000/10100/10010/10001',L:'10000/10000/10000/10000/10000/10000/11111',M:'10001/11011/10101/10101/10001/10001/10001',N:'10001/11001/10101/10011/10001/10001/10001',O:'01110/10001/10001/10001/10001/10001/01110',P:'11110/10001/10001/11110/10000/10000/10000',Q:'01110/10001/10001/10001/10101/10010/01101',R:'11110/10001/10001/11110/10100/10010/10001',S:'01111/10000/10000/01110/00001/00001/11110',T:'11111/00100/00100/00100/00100/00100/00100',U:'10001/10001/10001/10001/10001/10001/01110',V:'10001/10001/10001/10001/10001/01010/00100',W:'10001/10001/10001/10101/10101/11011/10001',X:'10001/10001/01010/00100/01010/10001/10001',Y:'10001/10001/01010/00100/00100/00100/00100',Z:'11111/00001/00010/00100/01000/10000/11111','0':'01110/10001/10011/10101/11001/10001/01110','1':'00100/01100/00100/00100/00100/00100/01110','2':'01110/10001/00001/00010/00100/01000/11111','3':'11110/00001/00001/01110/00001/00001/11110','4':'00010/00110/01010/10010/11111/00010/00010','5':'11111/10000/10000/11110/00001/00001/11110','6':'01110/10000/10000/11110/10001/10001/01110','7':'11111/00001/00010/00100/01000/01000/01000','8':'01110/10001/10001/01110/10001/10001/01110','9':'01110/10001/10001/01111/00001/00001/01110',':':'00000/00100/00100/00000/00100/00100/00000','-':'00000/00000/00000/11111/00000/00000/00000','+':'00000/00100/00100/11111/00100/00100/00000','/':'00001/00001/00010/00100/01000/10000/10000','.':'00000/00000/00000/00000/00000/00110/00110','!':'00100/00100/00100/00100/00100/00000/00100','>':'10000/01000/00100/00010/00100/01000/10000','<':'00001/00010/00100/01000/00100/00010/00001','%':'11001/11010/00100/01000/10110/00110/00000','?':'01110/10001/00001/00010/00100/00000/00100'};
- for(const k in glyphs)glyphs[k]=glyphs[k].split('/');
- class Renderer{
- constructor(cv){this.cv=cv;this.g=cv.getContext('2d',{alpha:false});this.g.imageSmoothingEnabled=false;this.buttons=[];this.cache=new Map();}
- rect(x,y,w,h,c){this.g.fillStyle=c;this.g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
- poly(p,c,stroke=false){const g=this.g;if(p.some(v=>!Number.isFinite(v)))return;g.fillStyle=c;g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fill();if(stroke){g.strokeStyle=c;g.lineWidth=1;g.stroke();}}
- line(x,y,X,Y,c,w=1){const g=this.g;g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();}
- text(s,x,y,c='#f4ead3',size=2,align='left'){s=String(s).toUpperCase();let xx=Math.round(x-(align==='center'?(s.length*6-1)*size/2:align==='right'?(s.length*6-1)*size:0));const g=this.g;g.fillStyle=c;for(const ch of s){const a=glyphs[ch];if(a)for(let j=0;j<7;j++)for(let i=0;i<5;i++)if(a[j][i]==='1')g.fillRect(xx+i*size,y+j*size,size,size);xx+=6*size;}}
- btn(label,x,y,w,h,on,action,sub=''){this.poly([x,y,x+w-8,y,x+w,y+8,x+w,y+h,x+8,y+h,x,y+h-8],on?'#bb493e':'#233851');this.line(x+3,y+1,x+w-10,y+1,on?'#ffc279':'#668d9c',2);this.text(label,x+10,y+Math.floor((h-14)/2)-(sub?4:0),on?'#fff4d6':'#b6c9d0',2);if(sub)this.text(sub,x+10,y+h-10,'#e2c69b',1);this.buttons.push({x,y,w,h,action});}
- background(game){this.rect(0,0,W,H,'#111a2a');for(let i=0;i<20;i++){const y=78+i*15;this.line(0,y,W,y,'#1e3445');}for(let i=-12;i<=12;i++)this.line(320+i*20,75,320+i*100,400,'#22394a');this.poly([0,0,640,0,640,76,0,100],'#142334');this.line(0,99,640,75,'#5e8291',2);this.text('F.U.N. RUNNER',18,14,'#e2a14a',2);this.text('ARCADE SYSTEM / 1989 MODE',622,17,'#91a8b5',1,'right');}
- logo(){this.text('F.U.N.',35,62,'#5d282c',8);this.text('F.U.N.',31,56,'#e2a24b',8);this.text('RUNNER',35,124,'#5d282c',8);this.text('RUNNER',31,118,'#f2e2b6',8);this.poly([30,183,310,183,294,190,30,190],'#c64d43');this.text('FAST UNDERGROUND NETWORK',31,195,'#a9bdc2',1);}
- shipArt(ship,cx,cy,scale=1,bank=0){const faces=[];const ca=Math.cos(bank),sa=Math.sin(bank);for(const f of TR.mesh(ship,TR.freshUp(),null,0,false)){let d=0,p=[];for(const [x,y,z] of f.p){const X=x*ca-z*sa,Z=x*sa+z*ca;p.push(cx+X*scale,cy+(y*.35-Z*.91)*scale);d+=y*.91+Z*.35;}faces.push({p,c:f.color,d:d/f.p.length});}faces.sort((a,b)=>b.d-a.d);for(const f of faces)this.poly(f.p,f.c,true);}
- menu(game){this.background(game);this.logo();this.shipArt(game.ship,470,151,2.2,Math.sin(game.clock*.8)*.11);this.text('HIGH SCORE',622,244,'#8da5b0',1,'right');this.text(String(game.high).padStart(7,'0'),622,257,'#f0cb75',2,'right');const labels=['CAMPAIGN','ENDLESS RUN','SELECT VEHICLE','OPTIONS'];labels.forEach((v,i)=>this.btn(v,30,211+i*42,267,36,game.selection===i,()=>game.action(i)));this.text('ARROWS / ENTER  OR  MOUSE',622,376,'#aabcc4',1,'right');this.text(game.ship.name+' READY',622,290,'#b9d8d3',1,'right');}
- garage(game){this.background(game);this.text('VEHICLE SELECT',30,60,'#f0c66d',3);const s=game.ship;this.shipArt(s,155,212,2.25,Math.sin(game.clock)*.12);this.text(s.name,155,329,'#fff1ce',3,'center');this.text(s.role,155,357,'#9fb8bf',1,'center');this.btn('<',20,207,42,32,false,()=>game.cycle(-1));this.btn('>',246,207,42,32,false,()=>game.cycle(1));const stats=[['SPEED',s.speed/1500],['ACCEL',s.accel/1000],['CONTROL',s.handling/1.6],['ARMOR',s.armor/210],['LASER',.10/s.fire],['BOOST',s.boost/1.2]];stats.forEach(([label,v],i)=>{const y=106+i*38;this.text(label,325,y,'#b6ced1',2);this.meter(325,y+17,260,9,v,s.trim);});this.btn('CONFIRM',325,350,280,32,true,()=>game.confirmShip());}
- meter(x,y,w,h,f,c){this.rect(x,y,w,h,'#25364a');for(let i=0;i<20;i++)if(i<clamp(f,0,1)*20)this.rect(x+i*w/20,y,w/20-2,h,c);}
- map(game){this.background(game);let t=game.track;this.text((t.endless?'SECTOR ':'COURSE ')+(t.index+1),22,59,'#b9d6d3',2);this.text(t.name,22,80,'#f2c36a',3);this.rect(20,113,340,250,'#0c1726');for(let x=20;x<360;x+=20)this.line(x,113,x,363,'#1b3242');for(let y=113;y<363;y+=20)this.line(20,y,360,y,'#1b3242');const pts=[];for(let z=0;z<=t.len;z+=180){const p=t.path(z);pts.push({z,x:p.x,y:-z*.45});}const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minY=Math.min(...pts.map(p=>p.y)),maxY=0,sc=Math.min(294/Math.max(1,maxX-minX),210/Math.max(1,maxY-minY));const pos=p=>[190+(p.x-(minX+maxX)/2)*sc,238+(p.y-minY/2)*sc];for(let i=1;i<pts.length;i++){let a=pos(pts[i-1]),b=pos(pts[i]);this.line(...a,...b,t.segAt(pts[i].z).type==='tube'?'#72c4ae':'#829fd0',4);}for(const o of t.objects){if(!['boost','ramp','checkpoint'].includes(o.kind))continue;const p=pos({x:t.path(o.z).x,y:-o.z*.45});this.rect(p[0]-2,p[1]-2,5,5,o.kind==='boost'?'#f2d252':o.kind==='ramp'?'#e87b49':'#e9f3d8');}let a=pos(pts[0]),b=pos(pts.at(-1));this.rect(a[0]-3,a[1]-3,7,7,'#f2ebd3');this.rect(b[0]-4,b[1]-4,9,9,'#e55446');this.text('TIME LIMIT',383,121,'#9db7c0',1);this.text(t.time+' SEC',383,133,'#f2ebd3',3);this.text('STAR TARGET',383,166,'#9db7c0',1);this.text(t.target+' / '+t.starTotal,383,180,'#e3bc65',2);this.text('SHOCKWAVES '+game.charges,383,210,'#b8d7d3',2);let words=t.hint.split(' '),line='',y=244;for(const word of words){if((line+' '+word).length>37){this.text(line,383,y,'#b9c8cc',1);y+=11;line='';}line+=(line?' ':'')+word;}if(line)this.text(line,383,y,'#b9c8cc',1);this.text('GREEN TUNNEL / BLUE ROAD',383,292,'#9db7c0',1);this.text('YELLOW BOOST / ORANGE RAMP',383,305,'#9db7c0',1);this.btn('LAUNCH',383,324,230,39,true,()=>game.launch());this.text('STEER: A/D OR ARROWS  FIRE: SPACE  SHOCK: X',22,378,'#a5bcc4',1);}
+(() => {
+  const { W, H, PI, TAU, R, RS, clamp, lerp, SHIPS, UPGRADES } = TR;
+  const glyphs = {
+    A: "01110/10001/10001/11111/10001/10001/10001",
+    B: "11110/10001/10001/11110/10001/10001/11110",
+    C: "01111/10000/10000/10000/10000/10000/01111",
+    D: "11110/10001/10001/10001/10001/10001/11110",
+    E: "11111/10000/10000/11110/10000/10000/11111",
+    F: "11111/10000/10000/11110/10000/10000/10000",
+    G: "01111/10000/10000/10111/10001/10001/01111",
+    H: "10001/10001/10001/11111/10001/10001/10001",
+    I: "11111/00100/00100/00100/00100/00100/11111",
+    J: "00111/00010/00010/00010/10010/10010/01100",
+    K: "10001/10010/10100/11000/10100/10010/10001",
+    L: "10000/10000/10000/10000/10000/10000/11111",
+    M: "10001/11011/10101/10101/10001/10001/10001",
+    N: "10001/11001/10101/10011/10001/10001/10001",
+    O: "01110/10001/10001/10001/10001/10001/01110",
+    P: "11110/10001/10001/11110/10000/10000/10000",
+    Q: "01110/10001/10001/10001/10101/10010/01101",
+    R: "11110/10001/10001/11110/10100/10010/10001",
+    S: "01111/10000/10000/01110/00001/00001/11110",
+    T: "11111/00100/00100/00100/00100/00100/00100",
+    U: "10001/10001/10001/10001/10001/10001/01110",
+    V: "10001/10001/10001/10001/10001/01010/00100",
+    W: "10001/10001/10001/10101/10101/11011/10001",
+    X: "10001/10001/01010/00100/01010/10001/10001",
+    Y: "10001/10001/01010/00100/00100/00100/00100",
+    Z: "11111/00001/00010/00100/01000/10000/11111",
+    0: "01110/10001/10011/10101/11001/10001/01110",
+    1: "00100/01100/00100/00100/00100/00100/01110",
+    2: "01110/10001/00001/00010/00100/01000/11111",
+    3: "11110/00001/00001/01110/00001/00001/11110",
+    4: "00010/00110/01010/10010/11111/00010/00010",
+    5: "11111/10000/10000/11110/00001/00001/11110",
+    6: "01110/10000/10000/11110/10001/10001/01110",
+    7: "11111/00001/00010/00100/01000/01000/01000",
+    8: "01110/10001/10001/01110/10001/10001/01110",
+    9: "01110/10001/10001/01111/00001/00001/01110",
+    ":": "00000/00100/00100/00000/00100/00100/00000",
+    "-": "00000/00000/00000/11111/00000/00000/00000",
+    "+": "00000/00100/00100/11111/00100/00100/00000",
+    "/": "00001/00001/00010/00100/01000/10000/10000",
+    ".": "00000/00000/00000/00000/00000/00110/00110",
+    "!": "00100/00100/00100/00100/00100/00000/00100",
+    ">": "10000/01000/00100/00010/00100/01000/10000",
+    "<": "00001/00010/00100/01000/00100/00010/00001",
+    "%": "11001/11010/00100/01000/10110/00110/00000",
+    "?": "01110/10001/00001/00010/00100/00000/00100",
+  };
+  for (const k in glyphs) glyphs[k] = glyphs[k].split("/");
+  class Renderer {
+    constructor(cv) {
+      this.cv = cv;
+      this.g = cv.getContext("2d", { alpha: false });
+      this.g.imageSmoothingEnabled = false;
+      this.buttons = [];
+      this.cache = new Map();
+    }
+    rect(x, y, w, h, c) {
+      this.g.fillStyle = c;
+      this.g.fillRect(
+        Math.round(x),
+        Math.round(y),
+        Math.round(w),
+        Math.round(h),
+      );
+    }
+    poly(p, c, stroke = false) {
+      const g = this.g;
+      if (p.some((v) => !Number.isFinite(v))) return;
+      g.fillStyle = c;
+      g.beginPath();
+      g.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.closePath();
+      g.fill();
+      if (stroke) {
+        g.strokeStyle = c;
+        g.lineWidth = 1;
+        g.stroke();
+      }
+    }
+    line(x, y, X, Y, c, w = 1) {
+      const g = this.g;
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(X, Y);
+      g.stroke();
+    }
+    text(s, x, y, c = "#f4ead3", size = 2, align = "left") {
+      s = String(s).toUpperCase();
+      let xx = Math.round(
+        x -
+          (align === "center"
+            ? ((s.length * 6 - 1) * size) / 2
+            : align === "right"
+              ? (s.length * 6 - 1) * size
+              : 0),
+      );
+      const g = this.g;
+      g.fillStyle = c;
+      for (const ch of s) {
+        const a = glyphs[ch];
+        if (a)
+          for (let j = 0; j < 7; j++)
+            for (let i = 0; i < 5; i++)
+              if (a[j][i] === "1")
+                g.fillRect(xx + i * size, y + j * size, size, size);
+        xx += 6 * size;
+      }
+    }
+    btn(label, x, y, w, h, on, action, sub = "") {
+      this.poly(
+        [
+          x,
+          y,
+          x + w - 8,
+          y,
+          x + w,
+          y + 8,
+          x + w,
+          y + h,
+          x + 8,
+          y + h,
+          x,
+          y + h - 8,
+        ],
+        on ? "#bb493e" : "#233851",
+      );
+      this.line(x + 3, y + 1, x + w - 10, y + 1, on ? "#ffc279" : "#668d9c", 2);
+      this.text(
+        label,
+        x + 10,
+        y + Math.floor((h - 14) / 2) - (sub ? 4 : 0),
+        on ? "#fff4d6" : "#b6c9d0",
+        2,
+      );
+      if (sub) this.text(sub, x + 10, y + h - 10, "#e2c69b", 1);
+      this.buttons.push({ x, y, w, h, action });
+    }
+    background(game) {
+      this.rect(0, 0, W, H, "#111a2a");
+      for (let i = 0; i < 20; i++) {
+        const y = 78 + i * 15;
+        this.line(0, y, W, y, "#1e3445");
+      }
+      for (let i = -12; i <= 12; i++)
+        this.line(320 + i * 20, 75, 320 + i * 100, 400, "#22394a");
+      this.poly([0, 0, 640, 0, 640, 76, 0, 100], "#142334");
+      this.line(0, 99, 640, 75, "#5e8291", 2);
+      this.text("F.U.N. RUNNER", 18, 14, "#e2a14a", 2);
+      this.text("ARCADE SYSTEM / 1989 MODE", 622, 17, "#91a8b5", 1, "right");
+    }
+    logo() {
+      this.text("F.U.N.", 35, 62, "#5d282c", 8);
+      this.text("F.U.N.", 31, 56, "#e2a24b", 8);
+      this.text("RUNNER", 35, 124, "#5d282c", 8);
+      this.text("RUNNER", 31, 118, "#f2e2b6", 8);
+      this.poly([30, 183, 310, 183, 294, 190, 30, 190], "#c64d43");
+      this.text("FAST UNDERGROUND NETWORK", 31, 195, "#a9bdc2", 1);
+    }
+    shipArt(ship, cx, cy, scale = 1, bank = 0) {
+      const faces = [];
+      const ca = Math.cos(bank),
+        sa = Math.sin(bank);
+      for (const f of TR.mesh(ship, TR.freshUp(), null, 0, false)) {
+        let d = 0,
+          p = [];
+        for (const [x, y, z] of f.p) {
+          const X = x * ca - z * sa,
+            Z = x * sa + z * ca;
+          p.push(cx + X * scale, cy + (y * 0.35 - Z * 0.91) * scale);
+          d += y * 0.91 + Z * 0.35;
+        }
+        faces.push({ p, c: f.color, d: d / f.p.length });
+      }
+      faces.sort((a, b) => b.d - a.d);
+      for (const f of faces) this.poly(f.p, f.c, true);
+    }
+    menu(game) {
+      this.background(game);
+      this.logo();
+      this.shipArt(game.ship, 470, 151, 2.2, Math.sin(game.clock * 0.8) * 0.11);
+      this.text("HIGH SCORE", 622, 244, "#8da5b0", 1, "right");
+      this.text(
+        String(game.high).padStart(7, "0"),
+        622,
+        257,
+        "#f0cb75",
+        2,
+        "right",
+      );
+      const labels = ["CAMPAIGN", "ENDLESS RUN", "SELECT VEHICLE", "OPTIONS"];
+      labels.forEach((v, i) =>
+        this.btn(v, 30, 211 + i * 42, 267, 36, game.selection === i, () =>
+          game.action(i),
+        ),
+      );
+      this.text("ARROWS / ENTER  OR  MOUSE", 622, 376, "#aabcc4", 1, "right");
+      this.text(game.ship.name + " READY", 622, 290, "#b9d8d3", 1, "right");
+    }
+    garage(game) {
+      this.background(game);
+      this.text("VEHICLE SELECT", 30, 60, "#f0c66d", 3);
+      const s = game.ship;
+      this.shipArt(s, 155, 212, 2.25, Math.sin(game.clock) * 0.12);
+      this.text(s.name, 155, 329, "#fff1ce", 3, "center");
+      this.text(s.role, 155, 357, "#9fb8bf", 1, "center");
+      this.btn("<", 20, 207, 42, 32, false, () => game.cycle(-1));
+      this.btn(">", 246, 207, 42, 32, false, () => game.cycle(1));
+      const stats = [
+        ["SPEED", s.speed / 1500],
+        ["ACCEL", s.accel / 1000],
+        ["CONTROL", s.handling / 1.6],
+        ["ARMOR", s.armor / 210],
+        ["LASER", 0.1 / s.fire],
+        ["BOOST", s.boost / 1.2],
+      ];
+      stats.forEach(([label, v], i) => {
+        const y = 106 + i * 38;
+        this.text(label, 325, y, "#b6ced1", 2);
+        this.meter(325, y + 17, 260, 9, v, s.trim);
+      });
+      this.btn("CONFIRM", 325, 350, 280, 32, true, () => game.confirmShip());
+    }
+    meter(x, y, w, h, f, c) {
+      this.rect(x, y, w, h, "#25364a");
+      for (let i = 0; i < 20; i++)
+        if (i < clamp(f, 0, 1) * 20)
+          this.rect(x + (i * w) / 20, y, w / 20 - 2, h, c);
+    }
+    map(game) {
+      this.background(game);
+      let t = game.track;
+      this.text(
+        (t.endless ? "SECTOR " : "COURSE ") + (t.index + 1),
+        22,
+        59,
+        "#b9d6d3",
+        2,
+      );
+      this.text(t.name, 22, 80, "#f2c36a", 3);
+      this.rect(20, 113, 340, 250, "#0c1726");
+      for (let x = 20; x < 360; x += 20) this.line(x, 113, x, 363, "#1b3242");
+      for (let y = 113; y < 363; y += 20) this.line(20, y, 360, y, "#1b3242");
+      const pts = [];
+      for (let z = 0; z <= t.len; z += 180) {
+        const p = t.path(z);
+        pts.push({ z, x: p.x, y: -z * 0.45 });
+      }
+      const minX = Math.min(...pts.map((p) => p.x)),
+        maxX = Math.max(...pts.map((p) => p.x)),
+        minY = Math.min(...pts.map((p) => p.y)),
+        maxY = 0,
+        sc = Math.min(
+          294 / Math.max(1, maxX - minX),
+          210 / Math.max(1, maxY - minY),
+        );
+      const pos = (p) => [
+        190 + (p.x - (minX + maxX) / 2) * sc,
+        238 + (p.y - minY / 2) * sc,
+      ];
+      for (let i = 1; i < pts.length; i++) {
+        let a = pos(pts[i - 1]),
+          b = pos(pts[i]);
+        this.line(
+          ...a,
+          ...b,
+          t.segAt(pts[i].z).type === "tube" ? "#72c4ae" : "#829fd0",
+          4,
+        );
+      }
+      for (const o of t.objects) {
+        if (!["boost", "ramp", "checkpoint"].includes(o.kind)) continue;
+        const p = pos({ x: t.path(o.z).x, y: -o.z * 0.45 });
+        this.rect(
+          p[0] - 2,
+          p[1] - 2,
+          5,
+          5,
+          o.kind === "boost"
+            ? "#f2d252"
+            : o.kind === "ramp"
+              ? "#e87b49"
+              : "#e9f3d8",
+        );
+      }
+      let a = pos(pts[0]),
+        b = pos(pts.at(-1));
+      this.rect(a[0] - 3, a[1] - 3, 7, 7, "#f2ebd3");
+      this.rect(b[0] - 4, b[1] - 4, 9, 9, "#e55446");
+      this.text("TIME LIMIT", 383, 121, "#9db7c0", 1);
+      this.text(t.time + " SEC", 383, 133, "#f2ebd3", 3);
+      this.text("STAR TARGET", 383, 166, "#9db7c0", 1);
+      this.text(t.target + " / " + t.starTotal, 383, 180, "#e3bc65", 2);
+      this.text("SHOCKWAVES " + game.charges, 383, 210, "#b8d7d3", 2);
+      let words = t.hint.split(" "),
+        line = "",
+        y = 244;
+      for (const word of words) {
+        if ((line + " " + word).length > 37) {
+          this.text(line, 383, y, "#b9c8cc", 1);
+          y += 11;
+          line = "";
+        }
+        line += (line ? " " : "") + word;
+      }
+      if (line) this.text(line, 383, y, "#b9c8cc", 1);
+      this.text("GREEN TUNNEL / BLUE ROAD", 383, 292, "#9db7c0", 1);
+      this.text("YELLOW BOOST / ORANGE RAMP", 383, 305, "#9db7c0", 1);
+      this.btn("LAUNCH", 383, 324, 230, 39, true, () => game.launch());
+      this.text(
+        "STEER: A/D OR ARROWS  FIRE: SPACE  SHOCK: X",
+        22,
+        378,
+        "#a5bcc4",
+        1,
+      );
+    }
 
- overlay(game,title,sub,items){this.rect(0,0,W,H,'rgba(5,12,23,.78)');this.poly([94,72,530,72,546,88,546,340,110,340,94,324],'#15283a');this.line(96,72,530,72,'#cf9f60',3);this.text(title,320,96,'#f4cd7c',3,'center');this.text(sub,320,133,'#c2d2d1',1,'center');items.forEach((s,i)=>this.btn(s.label,164,175+i*43,312,36,game.selection===i,s.action));}
+    overlay(game, title, sub, items) {
+      this.rect(0, 0, W, H, "rgba(5,12,23,.78)");
+      this.poly(
+        [94, 72, 530, 72, 546, 88, 546, 340, 110, 340, 94, 324],
+        "#15283a",
+      );
+      this.line(96, 72, 530, 72, "#cf9f60", 3);
+      this.text(title, 320, 96, "#f4cd7c", 3, "center");
+      this.text(sub, 320, 133, "#c2d2d1", 1, "center");
+      items.forEach((s, i) =>
+        this.btn(
+          s.label,
+          164,
+          175 + i * 43,
+          312,
+          36,
+          game.selection === i,
+          s.action,
+        ),
+      );
+    }
 
- setCamera(game){const p=game.p,t=game.track;this.game=game;this.service=game.mode==='service'?TR.smooth(game.serviceT/1.35):0;this.camZ=p.z-155;this.cam=t.path(this.camZ);this.roll=game.camRoll*(1-this.service);this.c=Math.cos(this.roll);this.s=Math.sin(this.roll);this.camX=game.camX;this.camY=48-game.camLift;this.shx=game.shake*Math.sin(game.clock*78)*(1-this.service);this.shy=game.shake*Math.cos(game.clock*93)*(1-this.service);this.f=p.boost>0?355:415;this.target=t.path(p.z);this.serviceZ=p.z;this.pitch=this.service*1.40;this.cp=Math.cos(this.pitch);this.sp=Math.sin(this.pitch);this.distance=lerp(155,260,this.service);this.targetX=lerp(p.sx,0,this.service);this.targetY=lerp(p.sy,RS,this.service);}
- project(z,x=0,y=0){let d=z-this.camZ;const q=this.game.track.path(z);const xx=q.x-this.cam.x-this.cam.dx*d+x,yy=q.y-this.cam.y-this.cam.dy*d+y;if(this.service>0){const dz=z-this.serviceZ;const X=q.x-this.target.x-this.target.dx*dz+x-this.targetX,Y=q.y-this.target.y-this.target.dy*dz+y-this.targetY;const depth=this.distance+this.cp*dz+this.sp*Y;if(depth<22)return null;const k=415/depth, px=lerp(320,181,this.service)+X*k,py=lerp(165+(this.game.p.sy-this.camY)*415/155,208,this.service)+(this.cp*Y-this.sp*dz)*k;if(this.service>=.999)return [px,py,k,depth];if(d<24)return [px,py,k,depth];const old=415/d;return [lerp(320+(xx*this.c-yy*this.s-this.camX)*old,px,this.service),lerp(165+(xx*this.s+yy*this.c-this.camY)*old,py,this.service),lerp(old,k,this.service),lerp(d,depth,this.service)];}if(d<24)return null;const k=this.f/d;return [320+this.shx+(xx*this.c-yy*this.s-this.camX)*k,165+this.shy+(xx*this.s+yy*this.c-this.camY)*k,k,d];}
- shadow(game){const p=game.p,t=game.track;const width=game.ship.shape===2?34:game.ship.shape===1?23:28;for(let iz=0;iz<7;iz++)for(let ix=0;ix<9;ix++){if((ix+iz)%2||Math.pow((ix-4)/4.5,2)+Math.pow((iz-3)/3.5,2)>1)continue;const x=(ix-4)*width/4,z=p.z+(iz-3)*9;const q=(zz,xx)=>{if(p.tube){const a=p.a-xx/R;return [zz,(R-1)*Math.cos(a),(R-1)*Math.sin(a)];}const X=p.x+xx;return [zz,X,t.roadSurface(zz,X)-1];};this.face([q(z,x),q(z,x+width/5),q(z+6,x+width/5),q(z+6,x)],'#51443d');}}
- vehicle(game){const p=game.p,a=this.service?lerp(p.bank,0,this.service):(p.tube?p.a-PI/2:0)+p.bank,c=Math.cos(a),s=Math.sin(a),x=lerp(p.sx,0,this.service),y=lerp(p.sy,RS,this.service),faces=[];for(const f of TR.mesh(game.ship,game.up,game.install,game.clock,p.boost>0)){const v=f.p.map(([X,Y,Z])=>this.project(p.z+Z,x+X*c-Y*s,y+X*s+Y*c));if(v.some(q=>!q))continue;faces.push({p:v.flatMap(q=>q.slice(0,2)),d:v.reduce((a,q)=>a+q[3],0)/v.length,c:f.color});}faces.sort((a,b)=>b.d-a.d);for(const f of faces)this.poly(f.p,f.c,true);}
- servicePanel(game){const q=TR.smooth((game.serviceT-.45)/.9),x=640-270*q;if(q<=0)return;this.poly([x,36,640,36,640,400,x+12,400,x,388],'#132637');this.line(x,36,x,388,'#e1b36f',2);this.text('PIT SERVICE',x+13,48,'#f3ce81',2);this.text(game.reward.medal+' / +'+game.reward.bonus+' CR',x+13,66,'#e6d9bc',1);this.text('AVAILABLE '+game.credits+' CR',x+13,82,'#c4e4db',1);UPGRADES.forEach((u,i)=>{const y=99+i*45,lv=game.up[u.key],can=game.credits>=game.cost(i)&&lv<3&&!game.install;this.btn(u.name,x+10,y,250,39,game.selection===i,()=>{game.selection=i;game.action(i);},u.desc);this.text(lv===3?'MAX':game.cost(i)+' CR',x+251,y+4,can?'#f6dfa2':'#92a3ae',1,'right');for(let j=0;j<3;j++)this.rect(x+223+j*10,y+18,7,5,j<lv?'#e7bc62':'#526674');});this.btn(!game.endless&&game.index===TR.courses.length-1?'FINAL SCORE':'NEXT COURSE',x+10,330,250,38,game.selection===5,()=>game.action(5));this.text(game.install?'INSTALLATION IN PROGRESS':'SELECT PART / ENTER TO FIT',x+12,381,'#b9d3d5',1);if(game.install){this.meter(25,323,310,9,game.install.t/1.85,'#e9b969');this.text(game.install.t<.46?(game.install.level===1?'RELEASE MOUNT':'REMOVE OLD ASSEMBLY'):game.install.t<1.08?'POSITION NEW ASSEMBLY':game.install.t<1.48?'TORQUE FASTENERS':'VERIFY INSTALLATION',180,302,'#fff0bf',1,'center');}else if(q>.98){this.text(game.ship.name+' / SERVICE LOCK',181,302,'#fcdf9f',1,'center');this.text('HULL RESTORED AT LAUNCH',181,318,'#d3e7df',1,'center');}}
- point(z,x,y){let p=this.project(z,x,y);return p?[p[0],p[1]]:null;}
- face(vertices,col){let points=[];for(const v of vertices){const p=this.point(...v);if(!p)return;points.push(...p);}this.poly(points,col,true);}
- ring(z,r,a){return [z,r*Math.cos(a),r*Math.sin(a)];}
- mix(c,d,f){const key=c+d+Math.round(f*12);if(this.cache.has(key))return this.cache.get(key);const a=parseInt(c.slice(1),16),b=parseInt(d.slice(1),16),v=[16,8,0].map(s=>Math.round(lerp((a>>s)&255,(b>>s)&255,Math.round(f*12)/12)));const out='#'+v.map(n=>n.toString(16).padStart(2,'0')).join('');this.cache.set(key,out);return out;}
- world(game){this.setCamera(game);const t=game.track,p=game.p,th=t.theme,g=this.g;let near=t.segAt(p.z),far=t.segAt(p.z+3000);this.rect(0,0,W,H,th.sky);this.rect(0,162,W,H-162,th.land);this.poly([0,162,0,128,47,104,98,134,142,118,208,151,258,111,300,136,355,99,410,145,474,115,550,143,605,104,640,133,640,162],th.mount);this.rect(0,160,W,4,th.horizon);
- const end=Math.min(t.len+1200,this.camZ+3400);let zs=[(this.service?p.z-470:this.camZ+26)];const step=48;for(let z=Math.ceil((zs[0]+2)/step)*step;z<end;z+=step)zs.push(z);for(const seg of t.segs)if(seg.z0>zs[0]&&seg.z0<end){zs.push(seg.z0);for(const dz of [-650,650])if(seg.z0+dz>zs[0]&&seg.z0+dz<end)zs.push(seg.z0+dz);}zs.push(end);zs=[...new Set(zs)].sort((a,b)=>a-b);const all=[...game.objects.filter(o=>!o.dead&&o.z>=this.camZ+24&&o.z<end),...game.bullets.map(b=>({...b,kind:'bullet'})),...game.fx.map(f=>({...f,kind:'particle'})),...(game.mode==='service'?[]:[{kind:'player',z:p.z}])].filter(o=>o.z>=this.camZ+24&&o.z<end).sort((a,b)=>b.z-a.z);let j=0;
- const cross=(z,seg)=>t.roadCross(z,seg);
- for(let k=zs.length-2;k>=0;k--){const a=zs[k],b=zs[k+1],seg=t.segAt((a+b)/2),band=Math.floor(a/144)&1,fi=clamp((a-this.camZ)/3400*.72,0,.72);if(seg.type==='tube'){const n=16;for(let i=0;i<n;i++){const A=i*TAU/n,B=(i+1)*TAU/n;let col=(i>=2&&i<=5)?th.road[band]:th.wall[band];if(i===1||i===6)col=th.stripe;this.face([this.ring(a,R,A),this.ring(a,R,B),this.ring(b,R,B),this.ring(b,R,A)],this.mix(col,'#19233a',fi));}if(Math.floor(a/step)%5===0){for(let i=0;i<n;i++){const A=i*TAU/n,B=(i+1)*TAU/n;this.face([this.ring(a,R-.8,A),this.ring(a,R-.8,B),this.ring(Math.min(a+5,b),R-.8,B),this.ring(Math.min(a+5,b),R-.8,A)],this.mix(th.rim,'#19233a',fi));}}}else{const A=cross(a,seg),B=cross(b,seg),strip=(u,v,U,V,col)=>this.face([[a,...u],[a,...v],[b,...V],[b,...U]],this.mix(col,th.horizon,fi));for(let i=0;i<4;i++)strip(A.pts[i],A.pts[i+1],B.pts[i],B.pts[i+1],th.road[band]);
- for(const d of [-1,1]){const idx=d===1?0:4,u=A.pts[idx],U=B.pts[idx],v=A.rail(d),V=B.rail(d);strip(u,v,U,V,th.wall[d===1?0:1]);strip(v,[v[0]+d*12*(1-A.f),v[1]],V,[V[0]+d*12*(1-B.f),V[1]],th.stripe);strip([d*1300,R],[u[0],R],[d*1300,R],[U[0],R],th.land);if(Math.floor(a/step)%4===0&&A.f<.8){const zz=Math.min(b,a+9),col=th.rim;this.face([[a,v[0],v[1]],[a,v[0]+d*5,v[1]],[zz,V[0]+d*5,V[1]],[zz,V[0],V[1]]],col);}}
- if(Math.floor(a/step)%4<2)strip([-2,R-.5],[2,R-.5],[-2,R-.5],[2,R-.5],'#e8dfb2');}
+    setCamera(game) {
+      const p = game.p,
+        t = game.track;
+      this.game = game;
+      this.service =
+        game.mode === "service" ? TR.smooth(game.serviceT / 1.35) : 0;
+      this.camZ = p.z - 155;
+      this.cam = t.path(this.camZ);
+      this.roll = game.camRoll * (1 - this.service);
+      this.c = Math.cos(this.roll);
+      this.s = Math.sin(this.roll);
+      this.camX = game.camX;
+      this.camY = 48 - game.camLift;
+      this.shx = game.shake * Math.sin(game.clock * 78) * (1 - this.service);
+      this.shy = game.shake * Math.cos(game.clock * 93) * (1 - this.service);
+      this.f = p.boost > 0 ? 355 : 415;
+      this.target = t.path(p.z);
+      this.serviceZ = p.z;
+      this.pitch = this.service * 1.4;
+      this.cp = Math.cos(this.pitch);
+      this.sp = Math.sin(this.pitch);
+      this.distance = lerp(155, 260, this.service);
+      this.targetX = lerp(p.sx, 0, this.service);
+      this.targetY = lerp(p.sy, RS, this.service);
+    }
+    project(z, x = 0, y = 0) {
+      let d = z - this.camZ;
+      const q = this.game.track.path(z);
+      const xx = q.x - this.cam.x - this.cam.dx * d + x,
+        yy = q.y - this.cam.y - this.cam.dy * d + y;
+      if (this.service > 0) {
+        const dz = z - this.serviceZ;
+        const X = q.x - this.target.x - this.target.dx * dz + x - this.targetX,
+          Y = q.y - this.target.y - this.target.dy * dz + y - this.targetY;
+        const depth = this.distance + this.cp * dz + this.sp * Y;
+        if (depth < 22) return null;
+        const k = 415 / depth,
+          px = lerp(320, 181, this.service) + X * k,
+          py =
+            lerp(
+              165 + ((this.game.p.sy - this.camY) * 415) / 155,
+              208,
+              this.service,
+            ) +
+            (this.cp * Y - this.sp * dz) * k;
+        if (this.service >= 0.999) return [px, py, k, depth];
+        if (d < 24) return [px, py, k, depth];
+        const old = 415 / d;
+        return [
+          lerp(
+            320 + (xx * this.c - yy * this.s - this.camX) * old,
+            px,
+            this.service,
+          ),
+          lerp(
+            165 + (xx * this.s + yy * this.c - this.camY) * old,
+            py,
+            this.service,
+          ),
+          lerp(old, k, this.service),
+          lerp(d, depth, this.service),
+        ];
+      }
+      if (d < 24) return null;
+      const k = this.f / d;
+      return [
+        320 + this.shx + (xx * this.c - yy * this.s - this.camX) * k,
+        165 + this.shy + (xx * this.s + yy * this.c - this.camY) * k,
+        k,
+        d,
+      ];
+    }
+    shadow(game) {
+      const p = game.p,
+        t = game.track;
+      const width =
+        game.ship.shape === 2 ? 34 : game.ship.shape === 1 ? 23 : 28;
+      for (let iz = 0; iz < 7; iz++)
+        for (let ix = 0; ix < 9; ix++) {
+          if (
+            (ix + iz) % 2 ||
+            Math.pow((ix - 4) / 4.5, 2) + Math.pow((iz - 3) / 3.5, 2) > 1
+          )
+            continue;
+          const x = ((ix - 4) * width) / 4,
+            z = p.z + (iz - 3) * 9;
+          const q = (zz, xx) => {
+            if (p.tube) {
+              const a = p.a - xx / R;
+              return [zz, (R - 1) * Math.cos(a), (R - 1) * Math.sin(a)];
+            }
+            const X = p.x + xx;
+            return [zz, X, t.roadSurface(zz, X) - 1];
+          };
+          this.face(
+            [
+              q(z, x),
+              q(z, x + width / 5),
+              q(z + 6, x + width / 5),
+              q(z + 6, x),
+            ],
+            "#51443d",
+          );
+        }
+    }
+    vehicle(game) {
+      const p = game.p,
+        a = this.service
+          ? lerp(p.bank, 0, this.service)
+          : (p.tube ? p.a - PI / 2 : 0) + p.bank,
+        c = Math.cos(a),
+        s = Math.sin(a),
+        x = lerp(p.sx, 0, this.service),
+        y = lerp(p.sy, RS, this.service),
+        faces = [];
+      for (const f of TR.mesh(
+        game.ship,
+        game.up,
+        game.install,
+        game.clock,
+        p.boost > 0,
+      )) {
+        const v = f.p.map(([X, Y, Z]) =>
+          this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c),
+        );
+        if (v.some((q) => !q)) continue;
+        faces.push({
+          p: v.flatMap((q) => q.slice(0, 2)),
+          d: v.reduce((a, q) => a + q[3], 0) / v.length,
+          c: f.color,
+        });
+      }
+      faces.sort((a, b) => b.d - a.d);
+      for (const f of faces) this.poly(f.p, f.c, true);
+    }
+    servicePanel(game) {
+      const q = TR.smooth((game.serviceT - 0.45) / 0.9),
+        x = 640 - 270 * q;
+      if (q <= 0) return;
+      this.poly([x, 36, 640, 36, 640, 400, x + 12, 400, x, 388], "#132637");
+      this.line(x, 36, x, 388, "#e1b36f", 2);
+      this.text("PIT SERVICE", x + 13, 48, "#f3ce81", 2);
+      this.text(
+        game.reward.medal + " / +" + game.reward.bonus + " CR",
+        x + 13,
+        66,
+        "#e6d9bc",
+        1,
+      );
+      this.text("AVAILABLE " + game.credits + " CR", x + 13, 82, "#c4e4db", 1);
+      UPGRADES.forEach((u, i) => {
+        const y = 99 + i * 45,
+          lv = game.up[u.key],
+          can = game.credits >= game.cost(i) && lv < 3 && !game.install;
+        this.btn(
+          u.name,
+          x + 10,
+          y,
+          250,
+          39,
+          game.selection === i,
+          () => {
+            game.selection = i;
+            game.action(i);
+          },
+          u.desc,
+        );
+        this.text(
+          lv === 3 ? "MAX" : game.cost(i) + " CR",
+          x + 251,
+          y + 4,
+          can ? "#f6dfa2" : "#92a3ae",
+          1,
+          "right",
+        );
+        for (let j = 0; j < 3; j++)
+          this.rect(
+            x + 223 + j * 10,
+            y + 18,
+            7,
+            5,
+            j < lv ? "#e7bc62" : "#526674",
+          );
+      });
+      this.btn(
+        !game.endless && game.index === TR.courses.length - 1
+          ? "FINAL SCORE"
+          : "NEXT COURSE",
+        x + 10,
+        330,
+        250,
+        38,
+        game.selection === 5,
+        () => game.action(5),
+      );
+      this.text(
+        game.install
+          ? "INSTALLATION IN PROGRESS"
+          : "SELECT PART / ENTER TO FIT",
+        x + 12,
+        381,
+        "#b9d3d5",
+        1,
+      );
+      if (game.install) {
+        this.meter(25, 323, 310, 9, game.install.t / 1.85, "#e9b969");
+        this.text(
+          game.install.t < 0.46
+            ? game.install.level === 1
+              ? "RELEASE MOUNT"
+              : "REMOVE OLD ASSEMBLY"
+            : game.install.t < 1.08
+              ? "POSITION NEW ASSEMBLY"
+              : game.install.t < 1.48
+                ? "TORQUE FASTENERS"
+                : "VERIFY INSTALLATION",
+          180,
+          302,
+          "#fff0bf",
+          1,
+          "center",
+        );
+      } else if (q > 0.98) {
+        this.text(
+          game.ship.name + " / SERVICE LOCK",
+          181,
+          302,
+          "#fcdf9f",
+          1,
+          "center",
+        );
+        this.text("HULL RESTORED AT LAUNCH", 181, 318, "#d3e7df", 1, "center");
+      }
+    }
+    point(z, x, y) {
+      let p = this.project(z, x, y);
+      return p ? [p[0], p[1]] : null;
+    }
+    face(vertices, col) {
+      let points = [];
+      for (const v of vertices) {
+        const p = this.point(...v);
+        if (!p) return;
+        points.push(...p);
+      }
+      this.poly(points, col, true);
+    }
+    ring(z, r, a) {
+      return [z, r * Math.cos(a), r * Math.sin(a)];
+    }
+    mix(c, d, f) {
+      const key = c + d + Math.round(f * 12);
+      if (this.cache.has(key)) return this.cache.get(key);
+      const a = parseInt(c.slice(1), 16),
+        b = parseInt(d.slice(1), 16),
+        v = [16, 8, 0].map((s) =>
+          Math.round(
+            lerp((a >> s) & 255, (b >> s) & 255, Math.round(f * 12) / 12),
+          ),
+        );
+      const out = "#" + v.map((n) => n.toString(16).padStart(2, "0")).join("");
+      this.cache.set(key, out);
+      return out;
+    }
+    world(game) {
+      this.setCamera(game);
+      const t = game.track,
+        p = game.p,
+        th = t.theme,
+        g = this.g;
+      let near = t.segAt(p.z),
+        far = t.segAt(p.z + 3000);
+      this.rect(0, 0, W, H, th.sky);
+      this.rect(0, 162, W, H - 162, th.land);
+      this.poly(
+        [
+          0, 162, 0, 128, 47, 104, 98, 134, 142, 118, 208, 151, 258, 111, 300,
+          136, 355, 99, 410, 145, 474, 115, 550, 143, 605, 104, 640, 133, 640,
+          162,
+        ],
+        th.mount,
+      );
+      this.rect(0, 160, W, 4, th.horizon);
+      const end = Math.min(t.len + 1200, this.camZ + 3400);
+      let zs = [this.service ? p.z - 470 : this.camZ + 26];
+      const step = 48;
+      for (let z = Math.ceil((zs[0] + 2) / step) * step; z < end; z += step)
+        zs.push(z);
+      for (const seg of t.segs)
+        if (seg.z0 > zs[0] && seg.z0 < end) {
+          zs.push(seg.z0);
+          for (const dz of [-650, 650])
+            if (seg.z0 + dz > zs[0] && seg.z0 + dz < end) zs.push(seg.z0 + dz);
+        }
+      zs.push(end);
+      zs = [...new Set(zs)].sort((a, b) => a - b);
+      const all = [
+        ...game.objects.filter(
+          (o) => !o.dead && o.z >= this.camZ + 24 && o.z < end,
+        ),
+        ...game.bullets.map((b) => ({ ...b, kind: "bullet" })),
+        ...game.fx.map((f) => ({ ...f, kind: "particle" })),
+        ...(game.mode === "service" ? [] : [{ kind: "player", z: p.z }]),
+      ]
+        .filter((o) => o.z >= this.camZ + 24 && o.z < end)
+        .sort((a, b) => b.z - a.z);
+      let j = 0;
+      const cross = (z, seg) => t.roadCross(z, seg);
+      for (let k = zs.length - 2; k >= 0; k--) {
+        const a = zs[k],
+          b = zs[k + 1],
+          seg = t.segAt((a + b) / 2),
+          band = Math.floor(a / 144) & 1,
+          fi = clamp(((a - this.camZ) / 3400) * 0.72, 0, 0.72);
+        if (seg.type === "tube") {
+          const n = 16;
+          for (let i = 0; i < n; i++) {
+            const A = (i * TAU) / n,
+              B = ((i + 1) * TAU) / n;
+            let col = i >= 2 && i <= 5 ? th.road[band] : th.wall[band];
+            if (i === 1 || i === 6) col = th.stripe;
+            this.face(
+              [
+                this.ring(a, R, A),
+                this.ring(a, R, B),
+                this.ring(b, R, B),
+                this.ring(b, R, A),
+              ],
+              this.mix(col, "#19233a", fi),
+            );
+          }
+          if (Math.floor(a / step) % 5 === 0) {
+            for (let i = 0; i < n; i++) {
+              const A = (i * TAU) / n,
+                B = ((i + 1) * TAU) / n;
+              this.face(
+                [
+                  this.ring(a, R - 0.8, A),
+                  this.ring(a, R - 0.8, B),
+                  this.ring(Math.min(a + 5, b), R - 0.8, B),
+                  this.ring(Math.min(a + 5, b), R - 0.8, A),
+                ],
+                this.mix(th.rim, "#19233a", fi),
+              );
+            }
+          }
+        } else {
+          const A = cross(a, seg),
+            B = cross(b, seg),
+            strip = (u, v, U, V, col) =>
+              this.face(
+                [
+                  [a, ...u],
+                  [a, ...v],
+                  [b, ...V],
+                  [b, ...U],
+                ],
+                this.mix(col, th.horizon, fi),
+              );
+          for (let i = 0; i < 4; i++)
+            strip(
+              A.pts[i],
+              A.pts[i + 1],
+              B.pts[i],
+              B.pts[i + 1],
+              th.road[band],
+            );
+          for (const d of [-1, 1]) {
+            const idx = d === 1 ? 0 : 4,
+              u = A.pts[idx],
+              U = B.pts[idx],
+              v = A.rail(d),
+              V = B.rail(d);
+            strip(u, v, U, V, th.wall[d === 1 ? 0 : 1]);
+            strip(
+              v,
+              [v[0] + d * 12 * (1 - A.f), v[1]],
+              V,
+              [V[0] + d * 12 * (1 - B.f), V[1]],
+              th.stripe,
+            );
+            strip([d * 1300, R], [u[0], R], [d * 1300, R], [U[0], R], th.land);
+            if (Math.floor(a / step) % 4 === 0 && A.f < 0.8) {
+              const zz = Math.min(b, a + 9),
+                col = th.rim;
+              this.face(
+                [
+                  [a, v[0], v[1]],
+                  [a, v[0] + d * 5, v[1]],
+                  [zz, V[0] + d * 5, V[1]],
+                  [zz, V[0], V[1]],
+                ],
+                col,
+              );
+            }
+          }
+          if (Math.floor(a / step) % 4 < 2)
+            strip(
+              [-2, R - 0.5],
+              [2, R - 0.5],
+              [-2, R - 0.5],
+              [2, R - 0.5],
+              "#e8dfb2",
+            );
+        }
 
- while(j<all.length&&all[j].z>=a)this.object(all[j++],game);}
- while(j<all.length)this.object(all[j++],game);
- if(game.mode==='play'&&p.v>game.stat.speed*.92){const fast=p.boost>0;for(let i=0;i<(fast?14:6);i++){let a=(i*2.399+game.clock*.2),r=135+((i*37+p.z*.48)%190);let x=320+Math.cos(a)*r,y=175+Math.sin(a)*r*.75;this.line(x,y,320+Math.cos(a)*(r+(fast?42:15)),175+Math.sin(a)*(r+(fast?42:15))*.75,fast?(i%2?'#e1f6e8':'#73d2d0'):this.mix(th.rim,th.land,.55),1);}}
- if(game.shockT>0){const z=p.z+(1.05-game.shockT)*3000,pp=this.project(z);if(pp){g.strokeStyle='#eaf8d5';g.lineWidth=Math.max(1,5*pp[2]);g.beginPath();g.arc(pp[0],pp[1],R*pp[2],0,TAU);g.stroke();}}
- if(game.flash>0)this.rect(0,0,W,H,'rgba(243,64,32,'+game.flash*.45+')');if(game.mode==='service'){this.object({kind:'servicepad',z:game.track.len+210},game);this.vehicle(game);this.hud(game);this.servicePanel(game);}else this.hud(game);}
- object(o,game){const p=game.p,th=game.track.theme;const z=o.z,q=this.project(z,o.x||0,o.y||0);if(!q)return;const [x,y,k]=q;const size=k;const box=(w,h,depth,col,top,side)=>{const X=o.x||0,Y=o.y||0;this.face([[z,X-w,Y],[z+depth,X-w,Y],[z+depth,X-w,Y-h],[z,X-w,Y-h]],side);this.face([[z,X-w,Y-h],[z,X+w,Y-h],[z+depth,X+w,Y-h],[z+depth,X-w,Y-h]],top);this.face([[z,X-w,Y],[z,X+w,Y],[z,X+w,Y-h],[z,X-w,Y-h]],col);};
- const ring=(inner,outer,color,gap=0,center=0)=>{for(let i=0;i<24;i++){const a=i*TAU/24,b=(i+1)*TAU/24;if(gap&&Math.abs(TR.angle((a+b)/2,center))<gap)continue;this.face([this.ring(z,inner,a),this.ring(z,outer,a),this.ring(z,outer,b),this.ring(z,inner,b)],i%2?color:th.rim);}};
- switch(o.kind){case 'star':{const r=Math.max(2,11*k),w=.45+.55*Math.abs(Math.cos(game.clock*3+z*.005)),pts=[];for(let i=0;i<10;i++){const a=-PI/2+i*TAU/10,rr=r*(i%2?.45:1);pts.push(x+Math.cos(a)*rr*w,y+Math.sin(a)*rr);}this.poly(pts,'#ef493e');this.rect(x-1,y-1,2,2,'#ffedb5');break;}
- case 'boost':{if(o.env==='tube'){for(let i=0;i<5;i++){const a=o.a-.37,b=o.a+.37,zz=z+i*36;this.face([this.ring(zz,R-1,a),this.ring(zz,R-1,b),this.ring(zz+30,R-1,b),this.ring(zz+30,R-1,a)],(i+Math.floor(game.clock*10))%2?'#e7e25c':'#44b6bd');}}else for(let i=0;i<5;i++){const zz=z+i*36;this.face([[zz,o.x-35,R-1],[zz,o.x+35,R-1],[zz+30,o.x+35,R-1],[zz+30,o.x-35,R-1]],(i+Math.floor(game.clock*10))%2?'#e7e25c':'#44b6bd');}break;}
- case 'ramp':for(let i=0;i<5;i++){const a=z+i*31,b=a+31,Y=R-o.height*i/5,YY=R-o.height*(i+1)/5;this.face([[a,o.x-o.width,Y],[a,o.x+o.width,Y],[b,o.x+o.width,YY],[b,o.x-o.width,YY]],i%2?'#bb5c39':'#edb34e');}break;
- case 'block':case 'armored':{const c=o.kind==='armored'?'#aab5be':'#d66c45';if(o.env==='tube'){const a=o.a-.27,b=o.a+.27;this.face([this.ring(z,65,a),this.ring(z,98,a),this.ring(z,98,b),this.ring(z,65,b)],c);this.face([this.ring(z,65,a),this.ring(z,65,b),this.ring(z+75,65,b),this.ring(z+75,65,a)],o.kind==='armored'?'#78899e':'#994b3d');}else box(23,35,75,c,o.kind==='armored'?'#778799':'#ad593d','#5e4b55');break;}
- case 'drone':{const r=17*k;this.poly([x-r*1.7,y,x-r*.6,y-r*.7,x+r*.6,y-r*.7,x+r*1.7,y,x+r*.5,y+r*.6,x-r*.5,y+r*.6],'#713c59');this.poly([x-r*.65,y,x,y-r*.45,x+r*.65,y,x,y+r*.35],'#db7353');this.rect(x-r*.17,y-r*.13,r*.34,r*.26,'#ffdc76');break;}
- case 'gate':if(o.env==='tube')ring(50,99,'#cb924c',o.gap*1.48,o.a);else{const w=game.track.segAt(z).w,gap=o.gap*(w-20);for(const [a,b] of [[-w,o.x-gap],[o.x+gap,w]])for(let i=0;i<4;i++){let x1=lerp(a,b,i/4),x2=lerp(a,b,(i+1)/4);this.face([[z,x1,R],[z,x2,R],[z,x2,R-62],[z,x1,R-62]],i%2?'#473c42':'#e2ad4d');}}break;
- case 'shock':this.poly([x,y-15*k,x+14*k,y,x,y+15*k,x-14*k,y],'#cbbaff');this.poly([x+2*k,y-10*k,x-7*k,y+1*k,x+1*k,y+1*k,x-2*k,y+10*k,x+8*k,y-3*k,x,y-3*k],'#483f91');break;
- case 'servicepad':{const base=game.track.len;const pad=(z1,z2,x1,x2,col,y=R-1)=>this.face([[base+z1,x1,y],[base+z1,x2,y],[base+z2,x2,y],[base+z2,x1,y]],col);pad(85,355,-83,83,'#536875');pad(96,344,-72,72,'#2c4151');pad(107,333,-59,59,'#405666');for(const d of [-1,1]){pad(96,344,d*76-3,d*76+3,'#e3c37e',R-2);for(let i=0;i<5;i++)pad(120+i*42,133+i*42,d*66-4,d*66+4,'#a5bac1',R-2);}for(const zz of [105,334]){pad(zz,zz+6,-44,44,'#d3c4a0',R-2);for(const d of [-1,1])pad(zz-2,zz+8,d*49-5,d*49+5,'#d3c4a0',R-2);}break;}
- case 'arch':ring(99,109,th.rim);break;
- case 'checkpoint':case 'finish':{if(o.used)return;const w=game.track.segAt(z).w,finish=o.kind==='finish';if(game.track.segAt(z).type==='tube'){ring(96,107,finish?'#eeeece':'#77c4bb');break;}for(let i=0;i<12;i++){const a=-w+i*2*w/12,b=a+2*w/12;this.face([[z,a,R-99],[z,b,R-99],[z,b,R-83],[z,a,R-83]],i%2?'#f4e8c9':finish?'#263440':'#4b9695');}for(const a of [-w,w])this.face([[z,a-4,R],[z,a+4,R],[z,a+4,R-99],[z,a-4,R-99]],'#bac9c6');break;}
- case 'bullet':{let a=this.project(z-38,o.x,o.y);if(a)this.line(a[0],a[1],x,y,'#ffeea0',Math.max(1,2*k));break;}
- case 'particle':this.rect(x,y,Math.max(1,3*k),Math.max(1,3*k),o.col);break;
- case 'player':{if(game.mode!=='service'&&p.inv>0&&Math.floor(game.clock*18)%2&&p.boost<=0)return;this.shadow(game);this.vehicle(game);break;}
- }}
- hud(game){const p=game.p;this.rect(0,0,W,36,'#101c2b');this.line(0,35,W,35,'#66868e');this.text('SCORE',10,5,'#9db6bf',1);this.text(String(Math.floor(game.score)).padStart(7,'0'),10,16,'#f2e7ce',2);this.text('TIME',320,3,'#9db6bf',1,'center');this.text(String(Math.ceil(game.time)).padStart(2,'0'),320,12,game.time<8?'#ff7662':'#f3ce78',3,'center');this.text('COURSE '+(game.index+1),630,5,'#9db6bf',1,'right');this.text('STARS '+game.stars+'/'+game.track.target,630,18,'#f0d48b',2,'right');if(game.mode==='service')return;this.rect(0,350,W,50,'#101c2b');this.line(0,350,W,350,'#66868e');this.text('HULL',10,358,'#a7bec5',1);this.meter(10,369,145,9,p.armor/game.stat.armor,p.armor<30?'#e65f47':'#7abfa3');this.text('SHOCK '+game.charges,10,383,'#c4b5ef',1);this.text(Math.round(p.v*.64)+' MPH',320,357,p.boost>0?'#85eadf':'#f3e9cd',2,'center');this.meter(235,379,170,8,p.v/(game.stat.speed*1.7),p.boost>0?'#e8d96d':'#81bcc6');this.text('PROGRESS',630,358,'#9db6bf',1,'right');this.meter(486,369,144,9,p.z/game.track.len,'#e2b761');this.text('CHAIN '+game.chain,630,383,'#d2dfda',1,'right');if(game.messageT>0){this.text(game.message,320,63,'#121f2e',2,'center');this.text(game.message,320,61,'#f4d475',2,'center');}if(game.mode==='countdown'){this.text(Math.ceil(game.count),320,153,'#172637',9,'center');this.text(Math.ceil(game.count),318,150,'#f4d475',9,'center');}}
- render(game){this.buttons=[];if(game.mode==='menu')this.menu(game);else if(game.mode==='garage')this.garage(game);else if(game.mode==='map')this.map(game);else if(game.mode==='service')this.world(game);else if(game.mode==='options'){this.background(game);this.overlay(game,'OPTIONS','SET YOUR ARCADE CABINET',[{label:'SOUND '+(game.sound?'ON':'OFF'),action:()=>game.toggle('sound')},{label:'ANNOUNCER '+(game.voice?'ON':'OFF'),action:()=>game.toggle('voice')},{label:'MOUSE STEER '+(game.mouse?'ON':'OFF'),action:()=>game.toggle('mouse')},{label:'BACK',action:()=>game.back()}]);}else if(game.mode==='over'){this.world(game);this.overlay(game,'TIME EXPIRED','SCORE '+Math.floor(game.score),[{label:'RETRY COURSE',action:()=>game.restart()},{label:'MAIN MENU',action:()=>game.back()}]);}else if(game.mode==='victory'){this.background(game);this.overlay(game,'CIRCUIT CLEARED','FINAL SCORE '+Math.floor(game.score),[{label:'MAIN MENU',action:()=>game.back()}]);}else if(game.mode==='paused'){this.world(game);this.overlay(game,'PAUSED','ESC OR P TO RESUME',[{label:'RESUME',action:()=>game.resume()},{label:'RETRY COURSE',action:()=>game.restart()},{label:'MAIN MENU',action:()=>game.back()}]);}else this.world(game);}
- }
- TR.Renderer=Renderer;
+        while (j < all.length && all[j].z >= a) this.object(all[j++], game);
+      }
+      while (j < all.length) this.object(all[j++], game);
+      if (game.mode === "play" && p.v > game.stat.speed * 0.92) {
+        const fast = p.boost > 0;
+        for (let i = 0; i < (fast ? 14 : 6); i++) {
+          let a = i * 2.399 + game.clock * 0.2,
+            r = 135 + ((i * 37 + p.z * 0.48) % 190);
+          let x = 320 + Math.cos(a) * r,
+            y = 175 + Math.sin(a) * r * 0.75;
+          this.line(
+            x,
+            y,
+            320 + Math.cos(a) * (r + (fast ? 42 : 15)),
+            175 + Math.sin(a) * (r + (fast ? 42 : 15)) * 0.75,
+            fast
+              ? i % 2
+                ? "#e1f6e8"
+                : "#73d2d0"
+              : this.mix(th.rim, th.land, 0.55),
+            1,
+          );
+        }
+      }
+      if (game.shockT > 0) {
+        const z = p.z + (1.05 - game.shockT) * 3000,
+          pp = this.project(z);
+        if (pp) {
+          g.strokeStyle = "#eaf8d5";
+          g.lineWidth = Math.max(1, 5 * pp[2]);
+          g.beginPath();
+          g.arc(pp[0], pp[1], R * pp[2], 0, TAU);
+          g.stroke();
+        }
+      }
+      if (game.flash > 0)
+        this.rect(0, 0, W, H, "rgba(243,64,32," + game.flash * 0.45 + ")");
+      if (game.mode === "service") {
+        this.object({ kind: "servicepad", z: game.track.len + 210 }, game);
+        this.vehicle(game);
+        this.hud(game);
+        this.servicePanel(game);
+      } else this.hud(game);
+    }
+    object(o, game) {
+      const p = game.p,
+        th = game.track.theme;
+      const z = o.z,
+        q = this.project(z, o.x || 0, o.y || 0);
+      if (!q) return;
+      const [x, y, k] = q;
+      const size = k;
+      const box = (w, h, depth, col, top, side) => {
+        const X = o.x || 0,
+          Y = o.y || 0;
+        this.face(
+          [
+            [z, X - w, Y],
+            [z + depth, X - w, Y],
+            [z + depth, X - w, Y - h],
+            [z, X - w, Y - h],
+          ],
+          side,
+        );
+        this.face(
+          [
+            [z, X - w, Y - h],
+            [z, X + w, Y - h],
+            [z + depth, X + w, Y - h],
+            [z + depth, X - w, Y - h],
+          ],
+          top,
+        );
+        this.face(
+          [
+            [z, X - w, Y],
+            [z, X + w, Y],
+            [z, X + w, Y - h],
+            [z, X - w, Y - h],
+          ],
+          col,
+        );
+      };
+      const ring = (inner, outer, color, gap = 0, center = 0) => {
+        for (let i = 0; i < 24; i++) {
+          const a = (i * TAU) / 24,
+            b = ((i + 1) * TAU) / 24;
+          if (gap && Math.abs(TR.angle((a + b) / 2, center)) < gap) continue;
+          this.face(
+            [
+              this.ring(z, inner, a),
+              this.ring(z, outer, a),
+              this.ring(z, outer, b),
+              this.ring(z, inner, b),
+            ],
+            i % 2 ? color : th.rim,
+          );
+        }
+      };
+      switch (o.kind) {
+        case "star": {
+          const r = Math.max(2, 11 * k),
+            w = 0.45 + 0.55 * Math.abs(Math.cos(game.clock * 3 + z * 0.005)),
+            pts = [];
+          for (let i = 0; i < 10; i++) {
+            const a = -PI / 2 + (i * TAU) / 10,
+              rr = r * (i % 2 ? 0.45 : 1);
+            pts.push(x + Math.cos(a) * rr * w, y + Math.sin(a) * rr);
+          }
+          this.poly(pts, "#ef493e");
+          this.rect(x - 1, y - 1, 2, 2, "#ffedb5");
+          break;
+        }
+        case "boost": {
+          if (o.env === "tube") {
+            for (let i = 0; i < 5; i++) {
+              const a = o.a - 0.37,
+                b = o.a + 0.37,
+                zz = z + i * 36;
+              this.face(
+                [
+                  this.ring(zz, R - 1, a),
+                  this.ring(zz, R - 1, b),
+                  this.ring(zz + 30, R - 1, b),
+                  this.ring(zz + 30, R - 1, a),
+                ],
+                (i + Math.floor(game.clock * 10)) % 2 ? "#e7e25c" : "#44b6bd",
+              );
+            }
+          } else
+            for (let i = 0; i < 5; i++) {
+              const zz = z + i * 36;
+              this.face(
+                [
+                  [zz, o.x - 35, R - 1],
+                  [zz, o.x + 35, R - 1],
+                  [zz + 30, o.x + 35, R - 1],
+                  [zz + 30, o.x - 35, R - 1],
+                ],
+                (i + Math.floor(game.clock * 10)) % 2 ? "#e7e25c" : "#44b6bd",
+              );
+            }
+          break;
+        }
+        case "ramp":
+          for (let i = 0; i < 5; i++) {
+            const a = z + i * 31,
+              b = a + 31,
+              Y = R - (o.height * i) / 5,
+              YY = R - (o.height * (i + 1)) / 5;
+            this.face(
+              [
+                [a, o.x - o.width, Y],
+                [a, o.x + o.width, Y],
+                [b, o.x + o.width, YY],
+                [b, o.x - o.width, YY],
+              ],
+              i % 2 ? "#bb5c39" : "#edb34e",
+            );
+          }
+          break;
+        case "block":
+        case "armored": {
+          const c = o.kind === "armored" ? "#aab5be" : "#d66c45";
+          if (o.env === "tube") {
+            const a = o.a - 0.27,
+              b = o.a + 0.27;
+            this.face(
+              [
+                this.ring(z, 65, a),
+                this.ring(z, 98, a),
+                this.ring(z, 98, b),
+                this.ring(z, 65, b),
+              ],
+              c,
+            );
+            this.face(
+              [
+                this.ring(z, 65, a),
+                this.ring(z, 65, b),
+                this.ring(z + 75, 65, b),
+                this.ring(z + 75, 65, a),
+              ],
+              o.kind === "armored" ? "#78899e" : "#994b3d",
+            );
+          } else
+            box(
+              23,
+              35,
+              75,
+              c,
+              o.kind === "armored" ? "#778799" : "#ad593d",
+              "#5e4b55",
+            );
+          break;
+        }
+        case "drone": {
+          const r = 17 * k;
+          this.poly(
+            [
+              x - r * 1.7,
+              y,
+              x - r * 0.6,
+              y - r * 0.7,
+              x + r * 0.6,
+              y - r * 0.7,
+              x + r * 1.7,
+              y,
+              x + r * 0.5,
+              y + r * 0.6,
+              x - r * 0.5,
+              y + r * 0.6,
+            ],
+            "#713c59",
+          );
+          this.poly(
+            [
+              x - r * 0.65,
+              y,
+              x,
+              y - r * 0.45,
+              x + r * 0.65,
+              y,
+              x,
+              y + r * 0.35,
+            ],
+            "#db7353",
+          );
+          this.rect(x - r * 0.17, y - r * 0.13, r * 0.34, r * 0.26, "#ffdc76");
+          break;
+        }
+        case "gate":
+          if (o.env === "tube") ring(50, 99, "#cb924c", o.gap * 1.48, o.a);
+          else {
+            const w = game.track.segAt(z).w,
+              gap = o.gap * (w - 20);
+            for (const [a, b] of [
+              [-w, o.x - gap],
+              [o.x + gap, w],
+            ])
+              for (let i = 0; i < 4; i++) {
+                let x1 = lerp(a, b, i / 4),
+                  x2 = lerp(a, b, (i + 1) / 4);
+                this.face(
+                  [
+                    [z, x1, R],
+                    [z, x2, R],
+                    [z, x2, R - 62],
+                    [z, x1, R - 62],
+                  ],
+                  i % 2 ? "#473c42" : "#e2ad4d",
+                );
+              }
+          }
+          break;
+        case "shock":
+          this.poly(
+            [x, y - 15 * k, x + 14 * k, y, x, y + 15 * k, x - 14 * k, y],
+            "#cbbaff",
+          );
+          this.poly(
+            [
+              x + 2 * k,
+              y - 10 * k,
+              x - 7 * k,
+              y + 1 * k,
+              x + 1 * k,
+              y + 1 * k,
+              x - 2 * k,
+              y + 10 * k,
+              x + 8 * k,
+              y - 3 * k,
+              x,
+              y - 3 * k,
+            ],
+            "#483f91",
+          );
+          break;
+        case "servicepad": {
+          const base = game.track.len;
+          const pad = (z1, z2, x1, x2, col, y = R - 1) =>
+            this.face(
+              [
+                [base + z1, x1, y],
+                [base + z1, x2, y],
+                [base + z2, x2, y],
+                [base + z2, x1, y],
+              ],
+              col,
+            );
+          pad(85, 355, -83, 83, "#536875");
+          pad(96, 344, -72, 72, "#2c4151");
+          pad(107, 333, -59, 59, "#405666");
+          for (const d of [-1, 1]) {
+            pad(96, 344, d * 76 - 3, d * 76 + 3, "#e3c37e", R - 2);
+            for (let i = 0; i < 5; i++)
+              pad(
+                120 + i * 42,
+                133 + i * 42,
+                d * 66 - 4,
+                d * 66 + 4,
+                "#a5bac1",
+                R - 2,
+              );
+          }
+          for (const zz of [105, 334]) {
+            pad(zz, zz + 6, -44, 44, "#d3c4a0", R - 2);
+            for (const d of [-1, 1])
+              pad(zz - 2, zz + 8, d * 49 - 5, d * 49 + 5, "#d3c4a0", R - 2);
+          }
+          break;
+        }
+        case "arch":
+          ring(99, 109, th.rim);
+          break;
+        case "checkpoint":
+        case "finish": {
+          if (o.used) return;
+          const w = game.track.segAt(z).w,
+            finish = o.kind === "finish";
+          if (game.track.segAt(z).type === "tube") {
+            ring(96, 107, finish ? "#eeeece" : "#77c4bb");
+            break;
+          }
+          for (let i = 0; i < 12; i++) {
+            const a = -w + (i * 2 * w) / 12,
+              b = a + (2 * w) / 12;
+            this.face(
+              [
+                [z, a, R - 99],
+                [z, b, R - 99],
+                [z, b, R - 83],
+                [z, a, R - 83],
+              ],
+              i % 2 ? "#f4e8c9" : finish ? "#263440" : "#4b9695",
+            );
+          }
+          for (const a of [-w, w])
+            this.face(
+              [
+                [z, a - 4, R],
+                [z, a + 4, R],
+                [z, a + 4, R - 99],
+                [z, a - 4, R - 99],
+              ],
+              "#bac9c6",
+            );
+          break;
+        }
+        case "bullet": {
+          let a = this.project(z - 38, o.x, o.y);
+          if (a) this.line(a[0], a[1], x, y, "#ffeea0", Math.max(1, 2 * k));
+          break;
+        }
+        case "particle":
+          this.rect(x, y, Math.max(1, 3 * k), Math.max(1, 3 * k), o.col);
+          break;
+        case "player": {
+          if (
+            game.mode !== "service" &&
+            p.inv > 0 &&
+            Math.floor(game.clock * 18) % 2 &&
+            p.boost <= 0
+          )
+            return;
+          this.shadow(game);
+          this.vehicle(game);
+          break;
+        }
+      }
+    }
+    hud(game) {
+      const p = game.p;
+      this.rect(0, 0, W, 36, "#101c2b");
+      this.line(0, 35, W, 35, "#66868e");
+      this.text("SCORE", 10, 5, "#9db6bf", 1);
+      this.text(
+        String(Math.floor(game.score)).padStart(7, "0"),
+        10,
+        16,
+        "#f2e7ce",
+        2,
+      );
+      this.text("TIME", 320, 3, "#9db6bf", 1, "center");
+      this.text(
+        String(Math.ceil(game.time)).padStart(2, "0"),
+        320,
+        12,
+        game.time < 8 ? "#ff7662" : "#f3ce78",
+        3,
+        "center",
+      );
+      this.text("COURSE " + (game.index + 1), 630, 5, "#9db6bf", 1, "right");
+      this.text(
+        "STARS " + game.stars + "/" + game.track.target,
+        630,
+        18,
+        "#f0d48b",
+        2,
+        "right",
+      );
+      if (game.mode === "service") return;
+      this.rect(0, 350, W, 50, "#101c2b");
+      this.line(0, 350, W, 350, "#66868e");
+      this.text("HULL", 10, 358, "#a7bec5", 1);
+      this.meter(
+        10,
+        369,
+        145,
+        9,
+        p.armor / game.stat.armor,
+        p.armor < 30 ? "#e65f47" : "#7abfa3",
+      );
+      this.text("SHOCK " + game.charges, 10, 383, "#c4b5ef", 1);
+      this.text(
+        Math.round(p.v * 0.64) + " MPH",
+        320,
+        357,
+        p.boost > 0 ? "#85eadf" : "#f3e9cd",
+        2,
+        "center",
+      );
+      this.meter(
+        235,
+        379,
+        170,
+        8,
+        p.v / (game.stat.speed * 1.7),
+        p.boost > 0 ? "#e8d96d" : "#81bcc6",
+      );
+      this.text("PROGRESS", 630, 358, "#9db6bf", 1, "right");
+      this.meter(486, 369, 144, 9, p.z / game.track.len, "#e2b761");
+      this.text("CHAIN " + game.chain, 630, 383, "#d2dfda", 1, "right");
+      if (game.messageT > 0) {
+        this.text(game.message, 320, 63, "#121f2e", 2, "center");
+        this.text(game.message, 320, 61, "#f4d475", 2, "center");
+      }
+      if (game.mode === "countdown") {
+        this.text(Math.ceil(game.count), 320, 153, "#172637", 9, "center");
+        this.text(Math.ceil(game.count), 318, 150, "#f4d475", 9, "center");
+      }
+    }
+    render(game) {
+      this.buttons = [];
+      if (game.mode === "menu") this.menu(game);
+      else if (game.mode === "garage") this.garage(game);
+      else if (game.mode === "map") this.map(game);
+      else if (game.mode === "service") this.world(game);
+      else if (game.mode === "options") {
+        this.background(game);
+        this.overlay(game, "OPTIONS", "SET YOUR ARCADE CABINET", [
+          {
+            label: "SOUND " + (game.sound ? "ON" : "OFF"),
+            action: () => game.toggle("sound"),
+          },
+          {
+            label: "ANNOUNCER " + (game.voice ? "ON" : "OFF"),
+            action: () => game.toggle("voice"),
+          },
+          {
+            label: "MOUSE STEER " + (game.mouse ? "ON" : "OFF"),
+            action: () => game.toggle("mouse"),
+          },
+          { label: "BACK", action: () => game.back() },
+        ]);
+      } else if (game.mode === "over") {
+        this.world(game);
+        this.overlay(game, "TIME EXPIRED", "SCORE " + Math.floor(game.score), [
+          { label: "RETRY COURSE", action: () => game.restart() },
+          { label: "MAIN MENU", action: () => game.back() },
+        ]);
+      } else if (game.mode === "victory") {
+        this.background(game);
+        this.overlay(
+          game,
+          "CIRCUIT CLEARED",
+          "FINAL SCORE " + Math.floor(game.score),
+          [{ label: "MAIN MENU", action: () => game.back() }],
+        );
+      } else if (game.mode === "paused") {
+        this.world(game);
+        this.overlay(game, "PAUSED", "ESC OR P TO RESUME", [
+          { label: "RESUME", action: () => game.resume() },
+          { label: "RETRY COURSE", action: () => game.restart() },
+          { label: "MAIN MENU", action: () => game.back() },
+        ]);
+      } else this.world(game);
+    }
+  }
+  TR.Renderer = Renderer;
 })();

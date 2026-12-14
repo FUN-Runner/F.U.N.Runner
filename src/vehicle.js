@@ -1,48 +1,316 @@
 /* Shared flat-shaded vehicle mesh: race, selection, and in-place service. */
-(()=>{
- const {clamp,lerp}=TR;
- const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
- function mesh(ship,up,anim,clock=0,boost=false){
-  const faces=[];let offset=[0,0,0];const face=(color,...p)=>faces.push({color,p:p.map(v=>v.map((n,i)=>n+offset[i]))});
-  const box=(x,y,z,w,h,l,c,top,side)=>{const a=x-w,b=x+w,d=y-h,e=y+h,f=z-l,k=z+l;face(c,[a,d,f],[b,d,f],[b,e,f],[a,e,f]);face(top,[a,d,f],[a,d,k],[b,d,k],[b,d,f]);face(side,[a,d,f],[a,e,f],[a,e,k],[a,d,k]);face(side,[b,d,f],[b,d,k],[b,e,k],[b,e,f]);face(c,[a,d,k],[a,e,k],[b,e,k],[b,d,k]);face(side,[a,e,f],[b,e,f],[b,e,k],[a,e,k]);};
-  // Closed, faceted transport hull: broad rear, raised cabin, integrated side pods.
-  const w=ship.shape===2?30:ship.shape===1?19:25;
-  const H=ship.shape===2?18:ship.shape===1?10:14;
-  const shade=(hex,m)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*m).toString(16).padStart(2,'0')).join('');
-  const base=ship.color,dark=shade(base,.62),mid=shade(base,.81);
-  // Each section is a complete octagonal cross section, not a flat wing.
-  const section=(z,W,top,bottom)=>[[-W*.70,top,z],[W*.70,top,z],[W,top+5,z],[W,bottom-4,z],[W*.68,bottom,z],[-W*.68,bottom,z],[-W,bottom-4,z],[-W,top+5,z]];
-  const rings=[section(-39,w*.78,-H*.65,10),section(-26,w,-H*.9,11),section(11,w*.95,-H,9),section(37,w*(ship.shape===1?.43:.67),-H*.48,6),section(49,w*.38,-4,3)];
-  const colors=[base,mid,dark,'#5b6261','#343d44','#5b6261',dark,mid];
-  for(let k=0;k<rings.length-1;k++)for(let i=0;i<8;i++)face(colors[i],rings[k][i],rings[k][(i+1)%8],rings[k+1][(i+1)%8],rings[k+1][i]);
-  face(dark,...rings[0]);face(mid,...rings.at(-1).slice().reverse());
-  // Enclosed raised cockpit, rear window, side glass and front windshield.
-  const cw=w*.57,cz=ship.shape===1?20:14;
-  const low=[[-cw,-H+1,-17],[cw,-H+1,-17],[cw,-H+1,cz],[-cw,-H+1,cz]];
-  const high=[[-cw*.67,-H-10,-7],[cw*.67,-H-10,-7],[cw*.64,-H-10,cz-6],[-cw*.64,-H-10,cz-6]];
-  face(base,...high);face('#172b35',low[0],low[1],high[1],high[0]);face('#487987',low[2],low[3],high[3],high[2]);face('#2c4d5c',low[1],low[2],high[2],high[1]);face('#38606e',low[3],low[0],high[0],high[3]);
-  // Solid fenders / anti-gravity housings and two recessed engine apertures.
-  for(const d of [-1,1]){const px=d*(w-1), pw=ship.shape===2?9:ship.shape===1?4:6;
-    box(px,1,-12,pw,7,22,mid,base,dark);box(px,1,20,pw*.82,5,9,dark,ship.trim,mid);
-    box(d*w*.50,1,-38,w*.20,6,3,'#263139','#777f80','#4b5659');
-    box(d*w*.50,1,-42,w*.14,4,1.5,boost?'#b8ffff':'#ffb84a','#d0d3bf','#7d6b52');
-    face(boost?'#74d7e5':'#ee933d',[d*w*.50-3,-2,-44],[d*w*.50+3,-2,-44],[d*w*.50,2,-49-(boost?10:0)-Math.sin(clock*40)*2]);
-    box(d*w*.78,-4,-36,3,2,2,'#f4b44c','#ffe4a4','#7b5b49');}
-  // Forward-facing weapon on an actual turret mount. Heavy version gets dual barrels.
-  const guns=ship.shape===2?[-8,8]:[0],gunY=-H-3;
-  for(const x of guns){box(x,gunY,cz+6,ship.shape===1?3:5,3,6,'#4b575c','#929d9b','#39464e');box(x,gunY-2,cz+15,ship.shape===1?2:3,2,10,'#454f55','#b1c1c1','#65747a');}
-  face(ship.trim,[-w*.47,-H-.15,9],[w*.47,-H-.15,9],[w*.32,-H*.60,30],[-w*.32,-H*.60,30]);
-  function part(key,lv){if(lv<=0)return;switch(key){case 'engine':for(const d of [-1,1]){box(d*12,-2,-24,4+lv,5+lv,10+lv*2,'#b4513e','#e5c17a','#6c7479');box(d*12,-2,-36-lv*2,3+lv,3+lv,2,'#203444','#7ba3ae','#385260');}break;case 'steering':for(const d of [-1,1]){box(d*(w-4),-7,-12,4,2+lv,6+lv*2,'#396b82','#89d5d9','#476173');}break;case 'armor':for(const d of [-1,1]){box(d*10,-8,3,4+lv,2+lv,14,'#739f99','#c2ddc4','#4a696e');}break;case 'laser':for(const d of [-1,1]){box(d*(w-5),-3,4,3+lv*.5,3,14+lv*4,'#ad6947','#f4c875','#694b46');box(d*(w-5),-3,20+lv*4,2,2,3,'#273a51','#d5e8dd','#486273');}break;case 'boost':box(0,-9,-21,5+lv,4+lv,9,'#7f67a0','#c4aee0','#4b526b');break;}const mounts={engine:[12,-8-lv,-24],steering:[w-4,-10-lv,-12],armor:[10,-11-lv,3],laser:[w-5,-7,4],boost:[0,-14-lv,-21]};const [X,Y,Z]=mounts[key];for(const d of X===0?[1]:[-1,1]){box(d*X,Y,Z,1.6,1.1,1.6,'#c2c8c5','#e4e3cb','#677783');}}
-  for(const key of Object.keys(up)){let lv=up[key];if(anim?.key!==key){part(key,lv);continue;}const t=anim.t;
-   if(t<.46){offset=[0,-36*smooth(t/.46),-14*smooth(t/.46)];part(key,lv-1);}
-   else if(t<1.08){let f=1-smooth((t-.46)/.62);offset=[56*f,-42*f,-12*f];part(key,lv);}
-   else {offset=[0,0,0];part(key,lv);}
-   offset=[0,0,0];
-   // Low-poly robotic driver descends and retracts; individual fasteners remain on the craft.
-   const loc={engine:[12,-9,-24],steering:[w-4,-11,-12],armor:[10,-13,3],laser:[w-5,-8,4],boost:[0,-15,-21]}[key];
-   if(t>.88&&t<1.75){const f=t<1.12?smooth((t-.88)/.24):t>1.48?1-smooth((t-1.48)/.27):1;const [x,y,z]=loc;let yy=y-55+43*f;box(x+20,yy-12,z,5,5,18,'#53677a','#a1b7c0','#34495c');box(x+10,yy-12,z,12,3,3,'#a0b1b4','#cad6d0','#506b7b');box(x,yy-5,z,4,9,4,'#667f89','#d3d9c9','#435a6c');box(x,yy+5,z,2,4,2,'#d6b15f','#f0e0ae','#7e7056');if(t>1.10&&t<1.48){const a=clock*50;face('#ffe3a1',[x,y-1,z],[x+Math.cos(a)*12,y-7,z+Math.sin(a)*12],[x+Math.cos(a+.3)*5,y-3,z+Math.sin(a+.3)*5]);}}
+(() => {
+  const { clamp, lerp } = TR;
+  const smooth = (t) => {
+    t = clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  function mesh(ship, up, anim, clock = 0, boost = false) {
+    const faces = [];
+    let offset = [0, 0, 0];
+    const face = (color, ...p) =>
+      faces.push({ color, p: p.map((v) => v.map((n, i) => n + offset[i])) });
+    const box = (x, y, z, w, h, l, c, top, side) => {
+      const a = x - w,
+        b = x + w,
+        d = y - h,
+        e = y + h,
+        f = z - l,
+        k = z + l;
+      face(c, [a, d, f], [b, d, f], [b, e, f], [a, e, f]);
+      face(top, [a, d, f], [a, d, k], [b, d, k], [b, d, f]);
+      face(side, [a, d, f], [a, e, f], [a, e, k], [a, d, k]);
+      face(side, [b, d, f], [b, d, k], [b, e, k], [b, e, f]);
+      face(c, [a, d, k], [a, e, k], [b, e, k], [b, d, k]);
+      face(side, [a, e, f], [b, e, f], [b, e, k], [a, e, k]);
+    };
+    // Closed, faceted transport hull: broad rear, raised cabin, integrated side pods.
+    const w = ship.shape === 2 ? 30 : ship.shape === 1 ? 19 : 25;
+    const H = ship.shape === 2 ? 18 : ship.shape === 1 ? 10 : 14;
+    const shade = (hex, m) =>
+      "#" +
+      [1, 3, 5]
+        .map((i) =>
+          Math.round(parseInt(hex.slice(i, i + 2), 16) * m)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("");
+    const base = ship.color,
+      dark = shade(base, 0.62),
+      mid = shade(base, 0.81);
+    // Each section is a complete octagonal cross section, not a flat wing.
+    const section = (z, W, top, bottom) => [
+      [-W * 0.7, top, z],
+      [W * 0.7, top, z],
+      [W, top + 5, z],
+      [W, bottom - 4, z],
+      [W * 0.68, bottom, z],
+      [-W * 0.68, bottom, z],
+      [-W, bottom - 4, z],
+      [-W, top + 5, z],
+    ];
+    const rings = [
+      section(-39, w * 0.78, -H * 0.65, 10),
+      section(-26, w, -H * 0.9, 11),
+      section(11, w * 0.95, -H, 9),
+      section(37, w * (ship.shape === 1 ? 0.43 : 0.67), -H * 0.48, 6),
+      section(49, w * 0.38, -4, 3),
+    ];
+    const colors = [
+      base,
+      mid,
+      dark,
+      "#5b6261",
+      "#343d44",
+      "#5b6261",
+      dark,
+      mid,
+    ];
+    for (let k = 0; k < rings.length - 1; k++)
+      for (let i = 0; i < 8; i++)
+        face(
+          colors[i],
+          rings[k][i],
+          rings[k][(i + 1) % 8],
+          rings[k + 1][(i + 1) % 8],
+          rings[k + 1][i],
+        );
+    face(dark, ...rings[0]);
+    face(mid, ...rings.at(-1).slice().reverse());
+    // Enclosed raised cockpit, rear window, side glass and front windshield.
+    const cw = w * 0.57,
+      cz = ship.shape === 1 ? 20 : 14;
+    const low = [
+      [-cw, -H + 1, -17],
+      [cw, -H + 1, -17],
+      [cw, -H + 1, cz],
+      [-cw, -H + 1, cz],
+    ];
+    const high = [
+      [-cw * 0.67, -H - 10, -7],
+      [cw * 0.67, -H - 10, -7],
+      [cw * 0.64, -H - 10, cz - 6],
+      [-cw * 0.64, -H - 10, cz - 6],
+    ];
+    face(base, ...high);
+    face("#172b35", low[0], low[1], high[1], high[0]);
+    face("#487987", low[2], low[3], high[3], high[2]);
+    face("#2c4d5c", low[1], low[2], high[2], high[1]);
+    face("#38606e", low[3], low[0], high[0], high[3]);
+    // Solid fenders / anti-gravity housings and two recessed engine apertures.
+    for (const d of [-1, 1]) {
+      const px = d * (w - 1),
+        pw = ship.shape === 2 ? 9 : ship.shape === 1 ? 4 : 6;
+      box(px, 1, -12, pw, 7, 22, mid, base, dark);
+      box(px, 1, 20, pw * 0.82, 5, 9, dark, ship.trim, mid);
+      box(d * w * 0.5, 1, -38, w * 0.2, 6, 3, "#263139", "#777f80", "#4b5659");
+      box(
+        d * w * 0.5,
+        1,
+        -42,
+        w * 0.14,
+        4,
+        1.5,
+        boost ? "#b8ffff" : "#ffb84a",
+        "#d0d3bf",
+        "#7d6b52",
+      );
+      face(
+        boost ? "#74d7e5" : "#ee933d",
+        [d * w * 0.5 - 3, -2, -44],
+        [d * w * 0.5 + 3, -2, -44],
+        [d * w * 0.5, 2, -49 - (boost ? 10 : 0) - Math.sin(clock * 40) * 2],
+      );
+      box(d * w * 0.78, -4, -36, 3, 2, 2, "#f4b44c", "#ffe4a4", "#7b5b49");
+    }
+    // Forward-facing weapon on an actual turret mount. Heavy version gets dual barrels.
+    const guns = ship.shape === 2 ? [-8, 8] : [0],
+      gunY = -H - 3;
+    for (const x of guns) {
+      box(
+        x,
+        gunY,
+        cz + 6,
+        ship.shape === 1 ? 3 : 5,
+        3,
+        6,
+        "#4b575c",
+        "#929d9b",
+        "#39464e",
+      );
+      box(
+        x,
+        gunY - 2,
+        cz + 15,
+        ship.shape === 1 ? 2 : 3,
+        2,
+        10,
+        "#454f55",
+        "#b1c1c1",
+        "#65747a",
+      );
+    }
+    face(
+      ship.trim,
+      [-w * 0.47, -H - 0.15, 9],
+      [w * 0.47, -H - 0.15, 9],
+      [w * 0.32, -H * 0.6, 30],
+      [-w * 0.32, -H * 0.6, 30],
+    );
+    function part(key, lv) {
+      if (lv <= 0) return;
+      switch (key) {
+        case "engine":
+          for (const d of [-1, 1]) {
+            box(
+              d * 12,
+              -2,
+              -24,
+              4 + lv,
+              5 + lv,
+              10 + lv * 2,
+              "#b4513e",
+              "#e5c17a",
+              "#6c7479",
+            );
+            box(
+              d * 12,
+              -2,
+              -36 - lv * 2,
+              3 + lv,
+              3 + lv,
+              2,
+              "#203444",
+              "#7ba3ae",
+              "#385260",
+            );
+          }
+          break;
+        case "steering":
+          for (const d of [-1, 1]) {
+            box(
+              d * (w - 4),
+              -7,
+              -12,
+              4,
+              2 + lv,
+              6 + lv * 2,
+              "#396b82",
+              "#89d5d9",
+              "#476173",
+            );
+          }
+          break;
+        case "armor":
+          for (const d of [-1, 1]) {
+            box(
+              d * 10,
+              -8,
+              3,
+              4 + lv,
+              2 + lv,
+              14,
+              "#739f99",
+              "#c2ddc4",
+              "#4a696e",
+            );
+          }
+          break;
+        case "laser":
+          for (const d of [-1, 1]) {
+            box(
+              d * (w - 5),
+              -3,
+              4,
+              3 + lv * 0.5,
+              3,
+              14 + lv * 4,
+              "#ad6947",
+              "#f4c875",
+              "#694b46",
+            );
+            box(
+              d * (w - 5),
+              -3,
+              20 + lv * 4,
+              2,
+              2,
+              3,
+              "#273a51",
+              "#d5e8dd",
+              "#486273",
+            );
+          }
+          break;
+        case "boost":
+          box(0, -9, -21, 5 + lv, 4 + lv, 9, "#7f67a0", "#c4aee0", "#4b526b");
+          break;
+      }
+      const mounts = {
+        engine: [12, -8 - lv, -24],
+        steering: [w - 4, -10 - lv, -12],
+        armor: [10, -11 - lv, 3],
+        laser: [w - 5, -7, 4],
+        boost: [0, -14 - lv, -21],
+      };
+      const [X, Y, Z] = mounts[key];
+      for (const d of X === 0 ? [1] : [-1, 1]) {
+        box(d * X, Y, Z, 1.6, 1.1, 1.6, "#c2c8c5", "#e4e3cb", "#677783");
+      }
+    }
+    for (const key of Object.keys(up)) {
+      let lv = up[key];
+      if (anim?.key !== key) {
+        part(key, lv);
+        continue;
+      }
+      const t = anim.t;
+      if (t < 0.46) {
+        offset = [0, -36 * smooth(t / 0.46), -14 * smooth(t / 0.46)];
+        part(key, lv - 1);
+      } else if (t < 1.08) {
+        let f = 1 - smooth((t - 0.46) / 0.62);
+        offset = [56 * f, -42 * f, -12 * f];
+        part(key, lv);
+      } else {
+        offset = [0, 0, 0];
+        part(key, lv);
+      }
+      offset = [0, 0, 0];
+      // Low-poly robotic driver descends and retracts; individual fasteners remain on the craft.
+      const loc = {
+        engine: [12, -9, -24],
+        steering: [w - 4, -11, -12],
+        armor: [10, -13, 3],
+        laser: [w - 5, -8, 4],
+        boost: [0, -15, -21],
+      }[key];
+      if (t > 0.88 && t < 1.75) {
+        const f =
+          t < 1.12
+            ? smooth((t - 0.88) / 0.24)
+            : t > 1.48
+              ? 1 - smooth((t - 1.48) / 0.27)
+              : 1;
+        const [x, y, z] = loc;
+        let yy = y - 55 + 43 * f;
+        box(x + 20, yy - 12, z, 5, 5, 18, "#53677a", "#a1b7c0", "#34495c");
+        box(x + 10, yy - 12, z, 12, 3, 3, "#a0b1b4", "#cad6d0", "#506b7b");
+        box(x, yy - 5, z, 4, 9, 4, "#667f89", "#d3d9c9", "#435a6c");
+        box(x, yy + 5, z, 2, 4, 2, "#d6b15f", "#f0e0ae", "#7e7056");
+        if (t > 1.1 && t < 1.48) {
+          const a = clock * 50;
+          face(
+            "#ffe3a1",
+            [x, y - 1, z],
+            [x + Math.cos(a) * 12, y - 7, z + Math.sin(a) * 12],
+            [x + Math.cos(a + 0.3) * 5, y - 3, z + Math.sin(a + 0.3) * 5],
+          );
+        }
+      }
+    }
+    return faces;
   }
-  return faces;
- }
- Object.assign(TR,{mesh,smooth});
+  Object.assign(TR, { mesh, smooth });
 })();
