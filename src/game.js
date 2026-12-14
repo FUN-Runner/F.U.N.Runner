@@ -154,7 +154,7 @@
     }
     cost(i) {
       const u = UPGRADES[i];
-      return Math.round(u.cost * (1 + this.up[u.key] * 0.65));
+      return Math.round(u.cost * (1 + this.up[u.key] * T.economy.costStep));
     }
     buy(i) {
       const u = UPGRADES[i];
@@ -335,16 +335,22 @@
       this.p.v = 0;
       this.serviceStart = { x: this.p.sx, y: this.p.sy, roll: this.camRoll };
       this.messageT = 0;
-      let bonus =
-        Math.floor(this.time) * 35 + this.stars * 15 + this.kills * 35 + 400;
-      let earned = 0;
-      if (this.stars >= this.track.target) {
-        earned = 1;
-        this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
-        bonus += 300;
-      }
+      const F = T.finishScore,
+        seconds = Math.floor(this.time),
+        met = this.stars >= this.track.target;
+      const bonus =
+        seconds * F.perSecond +
+        this.stars * F.perStar +
+        this.kills * F.perKill +
+        F.course +
+        (met ? F.target : 0);
+      const earned = met ? 1 : 0;
+      if (met) this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
+      const pay = this.earnings();
       this.reward = {
         bonus,
+        credits: pay.total,
+        lines: pay.lines,
         earned,
         medal:
           this.stars >= this.track.target && this.time >= T.medal.goldTimeLeft
@@ -354,10 +360,30 @@
               : "BRONZE",
       };
       this.score += bonus;
-      this.credits += bonus;
+      this.credits += pay.total;
       this.save();
       this.emit("finish", "COURSE COMPLETE");
       this.selection = 0;
+    }
+    // Credits for the run as it stands, line by line. Every line is
+    // count x rate = credits, so a display can show the working.
+    earnings() {
+      const E = T.economy,
+        line = (key, count, rate) => ({
+          key,
+          count,
+          rate,
+          credits: count * rate,
+        });
+      const lines = [
+        line("time", Math.floor(this.time), E.perSecond),
+        line("stars", this.stars, this.track.rows ? E.perRowStar : E.perStar),
+        line("kills", this.kills, E.perKill),
+        line("course", 1, E.course),
+      ];
+      if (this.stars >= this.track.target)
+        lines.push(line("target", 1, E.target));
+      return { lines, total: lines.reduce((a, l) => a + l.credits, 0) };
     }
     fail() {
       this.mode = "over";

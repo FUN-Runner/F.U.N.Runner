@@ -258,6 +258,28 @@ const TR = (() => {
       chainStep: 3,
       chainMax: 3,
     },
+    // Points added to the score at the finish.
+    finishScore: {
+      perSecond: 35, // per whole second left on the clock
+      perStar: 15,
+      perKill: 35,
+      course: 400,
+      target: 300, // for meeting the star target
+    },
+    // Credits paid at the finish, and what upgrades cost. PROVISIONAL until
+    // Phase 2 sets the time limits; rerun `node tools/economy.mjs` after any
+    // change. Aim: a clean run pays for about one upgrade, about 1.5 when the
+    // star target is met, and all 15 upgrade levels cost about twice what a
+    // full campaign pays.
+    economy: {
+      perSecond: 2, // per whole second left on the clock
+      perStar: 4, // on courses with single stars
+      perRowStar: 1, // on courses with star rows
+      perKill: 5,
+      course: 150, // for finishing
+      target: 200, // for meeting the star target
+      costStep: 0.65, // each level of an upgrade costs this much more
+    },
     medal: {
       goldTimeLeft: 3, // s left on the clock, with the star target met
       silverShare: 0.6, // share of the star target

@@ -138,6 +138,9 @@ export function runBot(TR, course, bot, ship = 0, endless = false) {
     starTotal: game.track.starTotal,
     target: game.track.target,
     hits,
+    kills: game.kills,
+    credits: game.reward ? game.reward.credits : 0,
+    lines: game.reward ? game.reward.lines : [],
   };
 }
 

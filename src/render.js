@@ -507,7 +507,7 @@
       this.line(x, 36, x, 388, "#e1b36f", 2);
       this.text("PIT SERVICE", x + 13, 48, "#f3ce81", 2);
       this.text(
-        game.reward.medal + " / +" + game.reward.bonus + " CR",
+        game.reward.medal + " / +" + game.reward.credits + " CR",
         x + 13,
         66,
         "#e6d9bc",

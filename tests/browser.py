@@ -96,7 +96,9 @@ def main():
         assert mode() == "service"
         shot("service")
 
-        # Buy the first upgrade and watch it install.
+        # Buy the first upgrade and watch it install. The forced finish pays
+        # little, so top the balance up first.
+        page.evaluate("__tr.game.credits=1000")
         page.keyboard.press("Enter")
         page.wait_for_timeout(1100)
         shot("install")
