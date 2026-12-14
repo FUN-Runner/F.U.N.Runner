@@ -38,9 +38,9 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 ## Stakes (Phase 2)
 - Hitting an armoured obstacle drops the craft to 30% of cruise speed, with about 5 s to climb back. Other hits only dip the speed.
 - A boost is 1.4 times cruise for about 4.5 s (ramp, hold, decay). A pad taken during a boost restarts the hold, and chained pads score 200, 400, 600 and up.
-- No checkpoints. Each time limit is the scripted player's time plus 10%, for each vehicle, stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
+- No checkpoints. Each time limit is the scripted player's time plus a graded slack (35% on course 1 down to 10% on course 6; 15% down to 10% over the first endless sectors, set in `TUNING.limits`), for each vehicle, stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
 - Running out of time offers the same course again for 15 s before the game-over menu.
-- A craft that never steers runs out of time on every course after the first.
+- A Vector or Viper that never steers runs out of time on every course after the first. The Bulwark's hull lets it scrape home on some.
 
 ## v0.3 changes
 - Closed octagonal transport bodies, raised cockpits, integrated fenders, turret mounts and dithered contact shadows. Shared mesh retains all bolt-on parts and pit animations.

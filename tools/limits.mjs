@@ -1,5 +1,5 @@
-// Time limits: the scripted player's finishing time plus 10%, for every
-// campaign course and the first endless sectors.
+// Time limits: the scripted player's finishing time plus the slack set in
+// TUNING.limits, for every campaign course and the first endless sectors.
 //   node tools/limits.mjs            print the table
 //   node tools/limits.mjs --write    also store it in src/tracks.js
 // Rerun with --write after any change to the courses, the handling, the
@@ -8,7 +8,6 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { lineBot, runBot } from "../tests/bots.mjs";
 
-const MARGIN = 1.1;
 const ENDLESS_SECTORS = 12;
 const root = new URL("../", import.meta.url);
 const context = vm.createContext({ console });
@@ -18,8 +17,6 @@ for (const n of ["core", "tracks", "game", "vehicle"])
     context,
   );
 const TR = vm.runInContext("TR", context);
-
-export const limitFrom = (seconds) => Math.ceil(seconds * MARGIN);
 
 const pad = (v, n) => String(v).padStart(n);
 const tracks = [
@@ -42,18 +39,20 @@ const table = TR.SHIPS.map((_, ship) =>
       ...track,
       length: r.length,
       seconds: r.seconds,
-      limit: limitFrom(r.seconds),
+      slack: TR.slackFor(track.i, track.endless),
+      limit: TR.limitFrom(r.seconds, track.i, track.endless),
       stored: r.limit,
     };
   }),
 );
 console.log(
-  "track   length" +
+  "track   slack   length" +
     TR.SHIPS.map((s) => pad(s.name + " time", 14) + pad("limit", 7)).join(""),
 );
 tracks.forEach((track, k) =>
   console.log(
     pad(track.label, 5) +
+      pad(Math.round(table[0][k].slack * 100) + "%", 8) +
       pad(Math.round(table[0][k].length), 9) +
       table
         .map(
@@ -67,7 +66,9 @@ tracks.forEach((track, k) =>
 const stale = table.some((row) => row.some((r) => r.limit !== r.stored));
 if (stale) console.log("\n* differs from the limit stored in src/tracks.js");
 const paces = table.map((row) => {
-  const e = row.filter((r) => r.endless);
+  // Only sectors already at the floor slack set the pace for the rest.
+  const floor = TR.TUNING.limits.endlessSlack.floor;
+  const e = row.filter((r) => r.endless && r.slack <= floor + 1e-9);
   return (
     Math.round(
       (e.reduce((a, r) => a + (r.limit / r.length) * 1000, 0) / e.length) *

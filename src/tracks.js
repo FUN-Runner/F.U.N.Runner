@@ -273,26 +273,37 @@
       target: Math.round(def.target * plan.length * 0.85),
     };
   }
-  // Time limits in seconds: the scripted player's finishing time plus 10%,
-  // for each vehicle (a slower craft gets a longer clock). One row per
+  // The slack a track's time limit allows over the scripted player's time.
+  TR.slackFor = (index, endless) => {
+    const L = TUNING.limits,
+      E = L.endlessSlack;
+    return endless
+      ? Math.max(E.floor, E.first - E.step * index)
+      : L.campaignSlack[index];
+  };
+  // The limit for a scripted finishing time, in whole seconds.
+  TR.limitFrom = (seconds, index, endless) =>
+    Math.ceil(seconds * (1 + TR.slackFor(index, endless)) - 1e-9);
+  // Time limits in seconds: the scripted player's finishing time plus the
+  // slack above, for each vehicle (a slower craft gets a longer clock). One row per
   // vehicle, in SHIPS order.
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [47, 55, 60, 63, 63, 65],
-      [37, 44, 49, 49, 49, 52],
-      [57, 66, 71, 75, 76, 79],
+      [58, 64, 66, 67, 64, 65],
+      [45, 51, 54, 52, 51, 52],
+      [70, 76, 79, 79, 78, 79],
     ],
     endless: [
-      [56, 62, 51, 52, 58, 57, 58, 57, 57, 58, 55, 54],
-      [44, 49, 41, 42, 46, 46, 47, 46, 46, 46, 44, 43],
-      [68, 75, 62, 63, 70, 69, 70, 69, 69, 69, 66, 64],
+      [58, 64, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
+      [46, 51, 42, 42, 47, 46, 47, 46, 46, 46, 44, 43],
+      [71, 77, 63, 64, 70, 69, 70, 69, 69, 69, 66, 64],
     ],
-    pace: [0.721, 0.577, 0.87],
+    pace: [0.716, 0.575, 0.86],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
-  // get `pace` seconds per 1000 units of track.
+  // get `pace` seconds per 1000 units of track (at the floor slack).
   const timeLimit = (index, endless, seed, len, ship) =>
     (endless
       ? seed === 1989

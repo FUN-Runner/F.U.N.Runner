@@ -284,7 +284,7 @@ const TR = (() => {
     // star target is met, and all 15 upgrade levels cost about twice what a
     // full campaign pays.
     economy: {
-      perSecond: 12, // per whole second left on the clock (a tight clock)
+      perSecond: 6, // per whole second left on the clock
       perStar: 4, // on courses with single stars
       perRowStar: 1, // on courses with star rows
       perKill: 5,
@@ -306,6 +306,14 @@ const TR = (() => {
       tick: 0.05, // time between counting ticks
       slide: 0.9, // the shop panel slides in
       shopLock: 0.4, // the shop ignores input this long after it opens
+    },
+    // Time limits are the scripted player's finishing time plus this much
+    // slack: generous on the first course, tight on the last. Endless
+    // sectors start at `first` and lose `step` a sector down to `floor`.
+    // tools/limits.mjs turns these into the table stored in tracks.js.
+    limits: {
+      campaignSlack: [0.35, 0.28, 0.22, 0.17, 0.13, 0.1],
+      endlessSlack: { first: 0.15, step: 0.01, floor: 0.1 },
     },
     // After the clock runs out, a retry of the same course is offered for
     // this many seconds before the game-over menu.

@@ -752,10 +752,14 @@ for (const [ship, up, label] of [
 }
 // Scripted players, against the clock.
 // - lineBot (steers for stars, avoids obstacles) finishes every course and
-//   endless sector without being hit, meets the star target, and has under
-//   15% of the limit left: limits are its own time plus 10%.
-// - noInputBot (never steers) is hit at least 3 times from course 2 on and
-//   runs out of time on every campaign course from course 2 on.
+//   endless sector in every vehicle. Limits are its own time plus that
+//   track's slack, so the time it has left, as a share of the time it used,
+//   is within 3 points of the slack. In the Vector it is never hit and
+//   meets the star target.
+// - noInputBot (never steers) is hit at least 3 times from course 2 on, and
+//   in the Vector and the Viper runs out of time on every campaign course
+//   from 2 on. (The Bulwark's results are printed, not required: its hull
+//   lets it finish some. See the Phase 2 notes.)
 // - The stored limits are what tools/limits.mjs would write today.
 {
   const rows = [];
@@ -767,62 +771,59 @@ for (const [ship, up, label] of [
       label: "E" + (i + 1),
     })),
   ];
-  for (const [name, bot] of [
-    ["noInputBot", noInputBot],
-    ["lineBot", lineBot],
-  ])
+  TR.SHIPS.forEach((vehicle, ship) => {
     for (const run of runs) {
-      const r = runBot(TR, run.course, bot, 0, run.endless);
+      const name = `the ${vehicle.name} on ${run.label}`;
+      // lineBot
+      const r = runBot(TR, run.course, lineBot, ship, run.endless);
+      const slack = TR.slackFor(run.course, !!run.endless);
+      const left = r.timeLeft / (r.limit - r.timeLeft);
+      check(r.finished, `lineBot finishes in ${name}`);
       check(
-        Number.isFinite(r.timeLeft),
-        `bot run completes ${name} ${run.label}`,
+        Math.abs(left - slack) <= 0.03,
+        `lineBot's time left is within 3 points of the ${Math.round(slack * 100)}% slack in ${name} (${(left * 100).toFixed(1)}%)`,
       );
-      rows.push({ bot: name, ...r, course: run.label });
-      if (bot === lineBot) {
-        check(r.finished, `lineBot finishes ${run.label}`);
+      const untimed = runBot(TR, run.course, lineBot, ship, run.endless, false);
+      check(
+        TR.limitFrom(untimed.seconds, run.course, !!run.endless) === r.limit,
+        `the stored limit for ${name} is current (run node tools/limits.mjs --write)`,
+      );
+      if (ship === 0) {
         check(r.hits === 0, `lineBot is never hit on ${run.label}`);
         check(
           r.stars >= r.target,
           `lineBot meets the star target on ${run.label}`,
         );
-        check(
-          r.timeLeft < 0.15 * r.limit,
-          `lineBot has under 15% of the limit left on ${run.label} (${r.timeLeft.toFixed(1)} of ${r.limit})`,
-        );
-        const untimed = runBot(TR, run.course, bot, 0, run.endless, false);
-        check(
-          Math.ceil(untimed.seconds * 1.1) === r.limit,
-          `the stored limit for ${run.label} is current (run node tools/limits.mjs --write)`,
-        );
-      } else if (run.endless || run.course > 0) {
-        check(
-          r.hits >= 3,
-          `${run.label}: a craft that never steers is hit at least 3 times (${r.hits})`,
-        );
-        if (!run.endless)
+      }
+      // noInputBot
+      const n = runBot(TR, run.course, noInputBot, ship, run.endless);
+      if (run.endless || run.course > 0) {
+        if (ship === 0)
           check(
-            !r.finished,
-            `course ${run.label}: a craft that never steers runs out of time`,
+            n.hits >= 3,
+            `${run.label}: a craft that never steers is hit at least 3 times (${n.hits})`,
+          );
+        if (!run.endless && ship < 2)
+          check(
+            !n.finished,
+            `course ${run.label}: a ${vehicle.name} that never steers runs out of time`,
           );
       }
+      rows.push({
+        bot: "noInputBot",
+        ...n,
+        course: `${vehicle.name[0]}${run.label}`,
+      });
+      rows.push({
+        bot: "lineBot",
+        ...r,
+        course: `${vehicle.name[0]}${run.label}`,
+      });
     }
+  });
+  rows.sort((a, b) => (a.bot < b.bot ? 1 : a.bot > b.bot ? -1 : 0));
+  console.log("course column: vehicle initial + course (E = endless sector)");
   console.log(botTable(rows));
-  // Limits are per vehicle: each one's own lineBot time plus 10%.
-  for (const ship of [1, 2])
-    for (const run of runs) {
-      const name = `${TR.SHIPS[ship].name} on ${run.label}`;
-      const r = runBot(TR, run.course, lineBot, ship, run.endless);
-      check(r.finished, `lineBot finishes in the ${name}`);
-      check(
-        r.timeLeft < 0.15 * r.limit,
-        `lineBot has under 15% of the limit left in the ${name}`,
-      );
-      const untimed = runBot(TR, run.course, lineBot, ship, run.endless, false);
-      check(
-        Math.ceil(untimed.seconds * 1.1) === r.limit,
-        `the stored limit for the ${name} is current (run node tools/limits.mjs --write)`,
-      );
-    }
 }
 // About half of the tunnel obstacles and gates block the natural line.
 for (let i = 0; i < TR.courses.length + 3; i++) {
