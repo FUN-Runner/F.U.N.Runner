@@ -425,6 +425,9 @@ const TR = (() => {
       bulletDrone: 22, // laser bolt against a drone
       bulletBlock: 32,
       gateClearHeight: 62, // a craft higher than this clears a gate
+      // A gate is hit when the craft's side, not its centre, is outside the
+      // opening. This much of each side may overlap the edge unharmed.
+      gateForgiveness: 12,
       obstacleClearHeight: 45,
       starMissed: 35, // u behind the craft before a star counts as missed
     },
@@ -475,10 +478,14 @@ const TR = (() => {
       gateGap: 0.46, // half-width of a gate opening, in lane units
       block: { len: 75, width: 23 },
       // The hands-off line must not be the safe line: every onLineEvery-th
-      // tunnel obstacle or gate blocks the natural line. A gate on the line has
-      // its opening gateOffLine rad clear of it.
+      // tunnel obstacle or gate blocks the natural line. A gate on the line
+      // sits so that even the narrowest vehicle's way through is gateOffLine
+      // rad clear of the line. Every gate, on the line or not, leaves every
+      // vehicle a way through at least gateMinWindow rad wide that it can
+      // hold with full steer.
       onLineEvery: 2,
-      gateOffLine: 0.3,
+      gateOffLine: 0.15,
+      gateMinWindow: 0.25,
       // Tunnel boost pads sit near the natural line: their authored lane
       // counts for only this share of laneOffset.
       padLaneShare: 0.3,

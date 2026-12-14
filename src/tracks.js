@@ -47,6 +47,48 @@
     };
     return [limit(-1), limit(1)];
   };
+  // Half a vehicle's width, from its mesh.
+  const widths = new Map();
+  TR.halfWidthOf = (ship) => {
+    if (!widths.has(ship))
+      widths.set(
+        ship,
+        Math.max(
+          ...TR.mesh(ship, TR.freshUp(), null, 0, false).flatMap((f) =>
+            f.p.map((v) => Math.abs(v[0])),
+          ),
+        ),
+      );
+    return widths.get(ship);
+  };
+  // Gate geometry, the one place it is worked out. For a gate object on a
+  // track: where its opening is and how wide. In a tunnel `centre` and
+  // `half` are angles from the floor (rad); on the road they are sideways
+  // positions in units, with the road's half-width at the gate.
+  TR.gateOpening = (track, o) => {
+    if (o.env === "tube")
+      return { tube: true, centre: TR.angle(o.a, PI / 2), half: o.gapAngle };
+    const w = track.roadProfile(o.z).w;
+    return {
+      tube: false,
+      centre: o.lane * (w - 16),
+      half: o.gap * (w - 16),
+      roadHalf: w,
+    };
+  };
+  // How far from the opening's centre a craft's centre may be and still
+  // pass: the opening less the craft's half-width, which is forgiven by
+  // radius.gateForgiveness. Same units as the opening.
+  TR.gateRoom = (opening, halfWidth) => {
+    const body = Math.max(0, halfWidth - TUNING.radius.gateForgiveness);
+    return Math.max(0, opening.half - (opening.tube ? body / RS : body));
+  };
+  // Does a craft with its centre at `at` (angle from the floor, or sideways
+  // position) pass through?
+  TR.gatePasses = (opening, at, halfWidth) =>
+    Math.abs(
+      opening.tube ? TR.angle(at, opening.centre) : at - opening.centre,
+    ) <= TR.gateRoom(opening, halfWidth);
   // Steering force in a tunnel at cruise for a handling stat.
   TR.tunnelSteer = (handling) =>
     TUNING.tunnel.steerForce * Math.pow(handling, TUNING.tunnel.handlingPower);
@@ -329,11 +371,11 @@
       [70, 78, 80, 79, 78, 79],
     ],
     endless: [
-      [57, 63, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
-      [45, 50, 42, 42, 47, 46, 47, 46, 46, 46, 44, 44],
-      [69, 75, 63, 64, 70, 69, 72, 69, 69, 68, 66, 64],
+      [57, 63, 52, 52, 57, 57, 58, 57, 56, 56, 53, 54],
+      [45, 50, 42, 42, 46, 46, 47, 46, 46, 45, 43, 43],
+      [69, 75, 63, 62, 69, 69, 70, 69, 68, 68, 64, 64],
     ],
-    pace: [0.716, 0.576, 0.862],
+    pace: [0.706, 0.571, 0.853],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
@@ -601,6 +643,30 @@
           JUMP.gravity) *
         K.naturalSpeed;
     const jumps = []; // [from, to] stretches of road a jumping craft flies over
+    // Each vehicle's half-width and tunnel steering, for fitting gates.
+    const craft = TR.SHIPS.map((s) => ({
+      half: TR.halfWidthOf(s),
+      steer: TR.tunnelSteer(s.handling),
+    }));
+    // The angle either side of a tunnel gate's centre that a craft of this
+    // half-width can pass at.
+    const gateWay = (half) =>
+      TR.gateRoom({ tube: true, half: Q.gateGapAngle }, half);
+    // The narrowest way through a tunnel gate centred at `centre`, over all
+    // vehicles: the part of each one's way through that it can also hold
+    // with full steer at z.
+    const gateWindow = (z, centre) =>
+      Math.min(
+        ...craft.map((c) => {
+          const [low, high] = TR.holdable(
+              TR.bendPush(track.bendAt(z), 1),
+              c.steer,
+            ),
+            way = gateWay(c.half);
+          return Math.min(centre + way, high) - Math.max(centre - way, low);
+        }),
+      );
+    track.gateWindow = gateWindow;
     for (const [kind, z, lane, n = 1] of def.events) {
       if (kind === "stars") continue;
       if (kind === "drone") {
@@ -646,27 +712,40 @@
         );
       } else if (kind === "gate") {
         // On the line means the barrier is: the opening sits to one side of
-        // it, toward the floor where the line runs high.
-        let theta;
-        const line = wantsLine(z);
+        // it, toward the floor where the line runs high, and the narrowest
+        // vehicle's way through is still clear of the line.
+        let theta,
+          line = wantsLine(z);
         if (line) {
           const natural = track.naturalAngle(z),
-            away = Q.gateGapAngle + K.gateOffLine,
-            side =
+            away =
+              gateWay(Math.min(...craft.map((c) => c.half))) + K.gateOffLine,
+            first =
               Math.abs(natural) > 0.5
                 ? -Math.sign(natural)
                 : hazards % 4 < 2
                   ? 1
                   : -1;
-          theta = natural + side * away;
-        } else if (inTube(z)) {
-          // Keep an authored opening centred within reach of the craft.
-          const most = Q.objectMaxAngle - 0.25;
-          theta = clamp(
-            track.naturalAngle(z) - lane * Q.laneOffset,
-            -most,
-            most,
-          );
+          theta = [first, -first]
+            .map((side) => natural + side * away)
+            .find((centre) => gateWindow(z, centre) >= K.gateMinWindow);
+          // No side leaves every vehicle room: it is not put on the line.
+          if (theta === undefined) {
+            line = false;
+            onLine--;
+          }
+        }
+        if (!line && inTube(z)) {
+          // An authored opening, moved toward the natural line until every
+          // vehicle has room to get through.
+          const most = Q.objectMaxAngle - 0.25,
+            natural = track.naturalAngle(z);
+          theta = clamp(natural - lane * Q.laneOffset, -most, most);
+          while (
+            gateWindow(z, theta) < K.gateMinWindow &&
+            Math.abs(theta - natural) > 0.02
+          )
+            theta += Math.sign(natural - theta) * 0.02;
         }
         add(
           kind,
@@ -761,6 +840,8 @@
       return [gap / (TUNING.boost.multiplier - o.move), gap / (1 - o.move)];
     };
     const obstacles = track.objects.filter((o) => HAZARDS.includes(o.kind));
+    // Stars at a gate must suit the widest vehicle.
+    const widest = Math.max(...TR.SHIPS.map(TR.halfWidthOf));
     // What could be in the way at z: each entry has the angle from the floor
     // (tunnel) or the lane (road) it occupies there. A moving obstacle
     // counts along the stretch where it is overtaken.
@@ -788,9 +869,16 @@
               ? {
                   kind: o.kind,
                   theta: TR.angle(o.a, PI / 2),
-                  gapAngle: o.gapAngle,
+                  room: TR.gateRoom(TR.gateOpening(track, o), widest),
                 }
-              : { kind: o.kind, lane: o.lane, gap: o.gap },
+              : {
+                  kind: o.kind,
+                  lane: o.lane,
+                  // the widest vehicle's room, in lane units
+                  room:
+                    TR.gateRoom(TR.gateOpening(track, o), widest) /
+                    (track.roadProfile(o.z).w - 16),
+                },
           );
       }
       return out;
@@ -802,7 +890,7 @@
         const at = o.theta,
           off = TR.angle(theta, at);
         if (o.kind === "gate") {
-          const room = o.gapAngle - 0.3;
+          const room = Math.max(0, o.room - 0.08);
           if (Math.abs(off) > room) theta = at + clamp(off, -room, room);
         } else if (Math.abs(off) < K.starHazardRoom) {
           // Pass on the side the star is already on, or the floor side if
@@ -820,7 +908,7 @@
     const clearLane = (z, lane) => {
       for (const o of track.threatsAt(z)) {
         if (o.kind === "gate") {
-          const room = o.gap - 0.15;
+          const room = Math.max(0, o.room - 0.05);
           lane = clamp(lane, o.lane - room, o.lane + room);
         } else if (Math.abs(lane - o.lane) < K.starHazardLanes) {
           let side = lane >= o.lane ? 1 : -1;
@@ -836,7 +924,7 @@
     track.safeAngle = (z, theta) =>
       track.threatsAt(z).every((o) => {
         const off = Math.abs(TR.angle(theta, o.theta));
-        if (o.kind === "gate") return off <= o.gapAngle - 0.29;
+        if (o.kind === "gate") return off <= o.room + 1e-9;
         const clear =
           (reachOf[o.kind] ?? TUNING.radius.block) + K.starHazardGap;
         return 2 * RS * Math.sin(Math.min(off, PI) / 2) >= clear - 1e-9;

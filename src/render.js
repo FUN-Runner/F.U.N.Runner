@@ -1158,11 +1158,11 @@
         case "gate":
           if (o.env === "tube") ring(50, 99, "#cb924c", o.gapAngle, o.a);
           else {
-            const w = game.track.segAt(z).w,
-              gap = o.gap * (w - 20);
+            // Bars from each rail to the edge of the opening.
+            const gate = TR.gateOpening(game.track, o);
             for (const [a, b] of [
-              [-w, o.x - gap],
-              [o.x + gap, w],
+              [-gate.roadHalf, gate.centre - gate.half],
+              [gate.centre + gate.half, gate.roadHalf],
             ])
               for (let i = 0; i < 4; i++) {
                 let x1 = lerp(a, b, i / 4),

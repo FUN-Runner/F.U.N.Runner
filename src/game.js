@@ -59,14 +59,7 @@
     // Half the craft's width, from its mesh, so that its sides and not its
     // centre stop at the rail.
     get halfWidth() {
-      this.widths ||= SHIPS.map((ship) =>
-        Math.max(
-          ...TR.mesh(ship, freshUp(), null, 0, false).flatMap((f) =>
-            f.p.map((v) => Math.abs(v[0])),
-          ),
-        ),
-      );
-      return this.widths[this.shipIndex];
+      return TR.halfWidthOf(this.ship);
     }
     // How far from the centre line the craft may travel on the road at z.
     roadLimit(z) {
@@ -92,6 +85,10 @@
         next: T.boost.padScore * (p.boostChain + 1),
         left: clamp(p.boost / this.boostTime, 0, 1),
       };
+    }
+    // The shared helpers, for scripted players that are handed only a game.
+    get TR() {
+      return TR;
     }
     get stat() {
       return stats(this.ship, this.up);
@@ -957,13 +954,13 @@
           case "gate":
             if (!o.used) {
               o.used = true;
-              // Outside the opening? In a tube that is an angle round the
-              // ring, so it stays right wherever the craft is, ceiling included.
-              const outside = p.tube
-                ? Math.abs(angle(p.a, o.a)) > o.gapAngle
-                : Math.abs(
-                    p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
-                  ) > o.gap;
+              // Outside the opening? Judged by the craft's sides, with the
+              // shared gate geometry (TR.gateOpening).
+              const outside = !TR.gatePasses(
+                TR.gateOpening(t, o),
+                p.tube ? angle(p.a, PI / 2) : p.x,
+                this.halfWidth,
+              );
               if (same && outside && p.h < T.radius.gateClearHeight) {
                 this.damage(o, T.damage.gate);
               } else this.score += 100;

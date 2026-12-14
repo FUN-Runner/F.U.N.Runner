@@ -15,13 +15,15 @@ export const noInputBot = () => ({ control: 0, fire: true });
 const LOOKAHEAD = 1300;
 const HAZARD_AHEAD = 650; // u; how early it reacts to a tunnel hazard
 const HAZARD_ROOM = 0.8; // rad kept from the centre of a tunnel obstacle
-const GATE_MARGIN = 0.3; // rad kept inside the edge of a gate opening
+const GATE_AHEAD = 1300; // u; a gate is seen from further off than traffic
+const RS_BOT = 84; // the radius the craft rides at in a tunnel (TR.RS)
+const GATE_AIM = 0.6; // share of the room a gate leaves the craft that it aims within
 const HOLD_REACH = 0.95; // rad from the natural line that steering can hold
 const HAZARDS = ["block", "armored", "drone", "gate"];
 const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
 const SHOT_ROOM = 45; // u kept from the line of a flyer's shot
-const ROAD_GATE_MARGIN = 30; // u kept inside the edge of a road gate opening
 export const lineBot = (game) => {
+  const TR = game.TR;
   const p = game.p;
   const found = game.objects.find(
     (o) => o.kind === "star" && !o.dead && o.z > p.z + 5,
@@ -37,7 +39,7 @@ export const lineBot = (game) => {
           !o.dead &&
           o.env === "tube" &&
           o.z + (o.len || 0) > p.z - 20 &&
-          o.z < p.z + HAZARD_AHEAD,
+          o.z < p.z + (o.kind === "gate" ? GATE_AHEAD : HAZARD_AHEAD),
       )
       .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
     if (hazard) {
@@ -45,7 +47,10 @@ export const lineBot = (game) => {
       const ahead = wrap(heading - hazard.a); // where it wants to be
       const now = wrap(p.a - hazard.a); // where it is
       if (hazard.kind === "gate") {
-        const room = hazard.gapAngle - GATE_MARGIN;
+        // Aim well inside the part of the opening the craft fits through.
+        const room =
+          TR.gateRoom(TR.gateOpening(game.track, hazard), game.halfWidth) *
+          GATE_AIM;
         if (Math.abs(ahead) > room)
           target = hazard.a + clamp(ahead, -room, room);
       } else if (
@@ -76,6 +81,24 @@ export const lineBot = (game) => {
             : spot(side);
       }
     }
+    // A road gate just past the tunnel mouth: leave the tunnel lined up
+    // with its opening, since there is no time to do it afterwards.
+    if (!hazard) {
+      const gate = game.objects.find(
+        (o) =>
+          o.kind === "gate" &&
+          o.env === "flat" &&
+          o.z > p.z &&
+          o.z < p.z + GATE_AHEAD,
+      );
+      if (gate) {
+        const opening = TR.gateOpening(game.track, gate),
+          room = TR.gateRoom(opening, game.halfWidth) * GATE_AIM,
+          now = RS_BOT * Math.cos(p.a),
+          x = opening.centre + clamp(now - opening.centre, -room, room);
+        target = Math.PI / 2 - Math.asin(clamp(x / RS_BOT, -0.9, 0.9));
+      }
+    }
     if (target === null) return { control: 0, fire: true };
     // Positive control lowers the tunnel angle, so steer by the angle error
     // and damp with the current spin.
@@ -96,15 +119,16 @@ export const lineBot = (game) => {
         !o.dead &&
         o.env === "flat" &&
         o.z + (o.len || 0) > p.z - 20 &&
-        o.z < p.z + HAZARD_AHEAD,
+        o.z < p.z + (o.kind === "gate" ? GATE_AHEAD : HAZARD_AHEAD),
     )
     .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
   if (hazard) {
     const heading = targetX ?? p.sx;
     if (hazard.kind === "gate") {
-      const room = hazard.gap * (half + 16 - 20) - ROAD_GATE_MARGIN;
-      if (Math.abs(heading - hazard.x) > room)
-        targetX = hazard.x + clamp(heading - hazard.x, -room, room);
+      const opening = TR.gateOpening(game.track, hazard),
+        room = TR.gateRoom(opening, game.halfWidth) * GATE_AIM;
+      if (Math.abs(heading - opening.centre) > room)
+        targetX = opening.centre + clamp(heading - opening.centre, -room, room);
     } else {
       const room = hazard.kind === "shot" ? SHOT_ROOM : ROAD_ROOM;
       if (
@@ -121,6 +145,26 @@ export const lineBot = (game) => {
             : hazard.x + side * room;
       }
     }
+  }
+  // Whatever else it is doing, it must fit through the next gate: a gate
+  // costs far more than a shot. If it is dodging something, it dodges to
+  // whichever edge of its way through the gate is further from that thing.
+  const gateAhead = game.objects.find(
+    (o) =>
+      o.kind === "gate" &&
+      o.env === "flat" &&
+      o.z > p.z - 20 &&
+      o.z < p.z + GATE_AHEAD,
+  );
+  if (gateAhead && hazard && hazard !== gateAhead) {
+    const opening = TR.gateOpening(game.track, gateAhead),
+      room = TR.gateRoom(opening, game.halfWidth) - 0.5,
+      low = opening.centre - room,
+      high = opening.centre + room,
+      wanted = targetX ?? p.sx;
+    if (wanted < low || wanted > high)
+      targetX =
+        Math.abs(low - hazard.x) > Math.abs(high - hazard.x) ? low : high;
   }
   if (targetX === null) return { control: 0, fire: true };
   // Stop short of the rails: a star near one can be taken from beside it.

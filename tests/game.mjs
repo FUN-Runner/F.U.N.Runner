@@ -788,8 +788,15 @@ for (const [ship, up, label] of [
             starsOut.push(`${label} z${Math.round(o.z)}`);
         } else {
           gates++;
-          const half = tube ? o.gapAngle : o.gap * (t.segAt(o.z).w - 20);
-          if (at + half < low || at - half > high)
+          // The part of the opening this vehicle's centre can pass through.
+          const opening = TR.gateOpening(t, o),
+            half = TR.gateRoom(opening, g.halfWidth);
+          // What this vehicle can both fit through and hold: at least
+          // gateMinWindow wide in a tunnel, some of it on the road.
+          const window =
+            Math.min(opening.centre + half, high) -
+            Math.max(opening.centre - half, low);
+          if (window < (tube ? TR.TUNING.track.gateMinWindow - 1e-9 : 10))
             gatesOut.push(`${label} z${Math.round(o.z)}`);
         }
       }
@@ -996,6 +1003,68 @@ for (const [ship, up, label] of [
       `course ${course + 1}: the run meets a flyer`,
     );
   }
+}
+// 2. One gate geometry (TR.gateOpening) for drawing, collision, star
+// placement and the bots; collision goes by the craft's sides.
+{
+  const forgive = TR.TUNING.radius.gateForgiveness;
+  TR.SHIPS.forEach((vehicle, ship) => {
+    // A road gate close to a tunnel mouth, where the road is narrowing.
+    for (const env of ["flat", "tube"]) {
+      const g = clearCourse(2, ship);
+      const t = g.track;
+      const seg = t.segs.find((s, i) => s.type === env && i > 0);
+      const gate = {
+        kind: "gate",
+        z: env === "flat" ? seg.z1 - 300 : (seg.z0 + seg.z1) / 2,
+        lane: 0.3,
+        gap: TR.TUNING.track.gateGap,
+        gapAngle: TR.TUNING.tunnel.gateGapAngle,
+        a: Math.PI / 2 + 0.4,
+        env,
+      };
+      const opening = TR.gateOpening(t, gate);
+      if (env === "flat") {
+        const w = t.roadProfile(gate.z).w;
+        check(
+          w < seg.w - 1 &&
+            opening.roadHalf === w &&
+            Math.abs(opening.half - gate.gap * (w - 16)) < 1e-9,
+          `${vehicle.name}: a road gate is sized from the road's width where it stands`,
+        );
+      }
+      const room = TR.gateRoom(opening, g.halfWidth);
+      const body = Math.max(0, g.halfWidth - forgive);
+      check(
+        Math.abs(
+          room - (opening.half - (env === "tube" ? body / TR.RS : body)),
+        ) < 1e-9,
+        `${vehicle.name}: its room is the opening less the half-width, with ${forgive} u forgiven (${env})`,
+      );
+      // Just inside the room passes; just outside is a hit.
+      const pass = (offset) => {
+        const c = clearCourse(2, ship);
+        c.objects = [{ ...gate }];
+        const at = opening.centre + offset;
+        if (env === "tube")
+          Object.assign(c.p, { tube: true, a: Math.PI / 2 + at, w: 0 });
+        else Object.assign(c.p, { tube: false, x: at, vx: 0 });
+        Object.assign(c.p, { z: gate.z - 3, v: c.stat.speed });
+        const hull = c.p.armor;
+        c.time = 99;
+        c.update(TR.STEP);
+        return c.p.armor === hull;
+      };
+      const step = env === "tube" ? 0.01 : 1;
+      check(
+        pass(room - step) &&
+          pass(-(room - step)) &&
+          !pass(room + step) &&
+          !pass(-(room + step)),
+        `${vehicle.name}: collision uses the same opening, by the craft's sides (${env})`,
+      );
+    }
+  });
 }
 // ---- The credit tally before the shop ----
 {
