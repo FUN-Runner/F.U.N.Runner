@@ -112,6 +112,7 @@
       this.fx = [];
       // Effects use their own seeded stream, so a run is fully repeatable.
       this.fxRandom = TR.rng(this.seed + this.index * 7919 + 17);
+      this.popups = [];
       this.install = null;
       this.serviceT = 0;
       this.tally = null;
@@ -463,11 +464,31 @@
       if (o.dead) return;
       if (o.kind === "armored" && !force) return;
       o.dead = true;
-      this.score +=
+      const points =
         o.kind === "drone" ? 250 : o.kind === "flyer" ? T.flyer.score : 100;
+      this.score += points;
+      this.popup(points, o.z, o.x || 0, o.y || 0);
       if (o.kind === "drone" || o.kind === "flyer") this.kills++;
       this.burst(o.z, o.x || 0, o.y || 0, "#ff9d39", 18);
       this.emit("explode");
+    }
+    // A score number floating where the points were won. Display only.
+    popup(points, z, x, y) {
+      const S = T.scorePopup;
+      if (!(S.life > 0)) return;
+      const tube = this.track.segAt(z).type === "tube";
+      this.popups.push({ text: "+" + points, z, x, y, tube, t: S.life });
+      if (this.popups.length > S.max) this.popups.shift();
+    }
+    // The same for points won at the craft itself: the number starts above
+    // the craft (toward the middle of a tunnel), clear of its body.
+    popupAtCraft(points) {
+      const p = this.p,
+        lift = T.scorePopup.lift;
+      if (!p.tube) return this.popup(points, p.z, p.sx, p.sy - lift);
+      const r = Math.hypot(p.sx, p.sy) || 1,
+        k = Math.max(0, r - lift) / r;
+      this.popup(points, p.z, p.sx * k, p.sy * k);
     }
     // How far along the track the front of the shockwave has reached. The
     // damage and the drawn ring both go by this.
@@ -979,6 +1000,7 @@
               p.boostChain = (p.boostChain || 0) + 1;
               this.boosts++;
               this.score += T.boost.padScore * p.boostChain;
+              this.popupAtCraft(T.boost.padScore * p.boostChain);
               this.say(
                 p.boostChain > 1 ? "HYPERSPEED X" + p.boostChain : "HYPERSPEED",
                 "boost",
@@ -1004,7 +1026,11 @@
               );
               if (same && outside && p.h < T.radius.gateClearHeight) {
                 this.damage(o, T.damage.gate);
-              } else this.score += 100;
+              } else {
+                // The bonus for a clean pass.
+                this.score += 100;
+                this.popupAtCraft(100);
+              }
             }
             break;
           case "drone":
@@ -1077,6 +1103,19 @@
         f.y += f.vy * dt;
       }
       this.fx = this.fx.filter((f) => f.t > 0);
+      // Score numbers rise, stay ahead of the craft, and go.
+      for (const f of this.popups) {
+        const S = T.scorePopup;
+        f.t -= dt;
+        f.z = Math.max(f.z, p.z + S.ahead);
+        if (f.tube) {
+          const r = Math.hypot(f.x, f.y) || 1,
+            k = Math.max(0, r - S.rise * dt) / r;
+          f.x *= k;
+          f.y *= k;
+        } else f.y -= S.rise * dt;
+      }
+      this.popups = this.popups.filter((f) => f.t > 0);
       this.messageT = Math.max(0, this.messageT - dt);
       this.flash = Math.max(0, this.flash - dt * 1.8);
       this.shake *= Math.exp(-dt * 8);

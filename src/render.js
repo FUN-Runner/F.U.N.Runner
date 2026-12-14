@@ -905,6 +905,17 @@
           g.stroke();
         }
       }
+      // Score numbers, at a readable size whatever their distance.
+      for (const f of game.popups) {
+        const S = TR.TUNING.scorePopup,
+          pp = this.project(f.z, f.x, f.y);
+        if (!pp) continue;
+        const show = clamp(f.t / S.fade, 0, 1),
+          x = clamp(pp[0], 30, W - 30),
+          y = clamp(pp[1] - 4 * S.size, 40, 336);
+        this.text(f.text, x, y + 2, `rgba(18,31,46,${show})`, S.size, "center");
+        this.text(f.text, x, y, `rgba(244,212,117,${show})`, S.size, "center");
+      }
       if (game.flash > 0)
         this.rect(0, 0, W, H, "rgba(243,64,32," + game.flash * 0.45 + ")");
       if (game.mode === "service") {

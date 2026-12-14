@@ -1339,6 +1339,118 @@ for (const [ship, up, label] of [
   renderer.render(g);
   check(drawn.includes("31.3"), "the HUD clock shows tenths");
 }
+// 8. Score numbers float where points are won. They are display only.
+{
+  const S = TR.TUNING.scorePopup,
+    B = TR.TUNING.boost;
+  const g = clearCourse(2);
+  const t = g.track;
+  const seg = t.segs.find((s, i) => s.type === "flat" && i > 0);
+  const z = (seg.z0 + seg.z1) / 2;
+  Object.assign(g.p, { z, tube: false, x: 0, vx: 0, v: g.stat.speed });
+  g.time = 99;
+  g.update(TR.STEP);
+  // A kill, far ahead: the number stands where the kill was.
+  const drone = { kind: "drone", z: g.p.z + 900, x: 40, y: -20, env: "flat" };
+  g.destroy(drone);
+  check(
+    g.popups.length === 1 &&
+      g.popups[0].text === "+250" &&
+      g.popups[0].z === drone.z &&
+      g.popups[0].x === 40,
+    "a kill leaves its score floating where it happened",
+  );
+  g.destroy({ kind: "flyer", z: g.p.z + 900, x: 0, y: -70 });
+  check(
+    g.popups[1].text === "+" + TR.TUNING.flyer.score,
+    "a flyer's score too",
+  );
+  // Boost pads, with the chain's rising score.
+  g.objects = [
+    { kind: "boost", z: g.p.z + 6, x: g.p.sx, y: g.p.sy, env: "flat" },
+    { kind: "boost", z: g.p.z + 16, x: g.p.sx, y: g.p.sy, env: "flat" },
+  ];
+  g.update(TR.STEP);
+  g.update(TR.STEP);
+  check(
+    g.popups.at(-2).text === "+" + B.padScore &&
+      g.popups.at(-1).text === "+" + 2 * B.padScore,
+    "boost pads show what each paid",
+  );
+  check(
+    g.popups.at(-1).z >= g.p.z + S.ahead - 1e-9 &&
+      g.popups.at(-1).y < g.p.sy - S.lift + 1,
+    `one won at the craft starts ${S.lift} u above it and is kept ${S.ahead} u ahead, to be read`,
+  );
+  // The bonus for a clean pass through a gate.
+  const gate = { kind: "gate", z: g.p.z + 6, lane: 0, env: "flat" };
+  gate.gap = TR.TUNING.track.gateGap;
+  g.p.x = 0;
+  g.objects = [gate];
+  const before = g.popups.length;
+  g.update(TR.STEP);
+  check(
+    gate.used &&
+      g.popups.length === before + 1 &&
+      g.popups.at(-1).text === "+100",
+    "a clean pass through a gate shows its bonus",
+  );
+  // They rise and go.
+  const y0 = g.popups.at(-1).y;
+  g.objects = [];
+  g.update(TR.STEP);
+  check(g.popups.at(-1).y < y0, "a number rises");
+  for (let i = 0; i < Math.ceil(S.life / TR.STEP) + 1; i++) {
+    g.time = 99;
+    g.update(TR.STEP);
+  }
+  check(g.popups.length === 0, `and is gone after ${S.life} s`);
+  for (let i = 0; i < S.max + 5; i++) g.popup(100, g.p.z, 0, 0);
+  check(g.popups.length === S.max, `never more than ${S.max} at once`);
+  // The renderer draws them.
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  const drawn = [];
+  const text = renderer.text;
+  renderer.text = function (s, ...rest) {
+    drawn.push(String(s));
+    return text.call(this, s, ...rest);
+  };
+  g.popups = [];
+  g.popup(250, g.p.z + 600, 0, 0);
+  renderer.render(g);
+  check(drawn.includes("+250"), "the renderer draws the number");
+  // Display only: a whole run is the same with them switched off, and the
+  // effects' random numbers are left where they were.
+  const run = (life) => {
+    const kept = S.life;
+    S.life = life;
+    const r = clearCourse(4);
+    r.loadTrack();
+    r.mode = "play";
+    let shown = 0;
+    for (let i = 0; i < 120 * 25 && r.mode === "play"; i++) {
+      const c = lineBot(r);
+      r.time = 99;
+      r.update(TR.STEP, c.control, c.fire);
+      shown = Math.max(shown, r.popups.length);
+    }
+    S.life = kept;
+    const state = [r.p, r.score, r.stars, r.kills, r.boosts, r.playClock];
+    return { state: JSON.stringify(state), next: r.fxRandom(), shown };
+  };
+  const on = run(S.life),
+    off = run(0);
+  check(on.shown > 0 && off.shown === 0, "numbers appear in a real run");
+  check(
+    on.state === off.state && on.next === off.next,
+    "the run and its random numbers are the same with or without them",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.

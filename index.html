@@ -312,6 +312,18 @@ const TR = (() => {
       hp: 2,
       score: 300,
     },
+    // Score numbers that float where points are won: at a kill, a boost pad
+    // and a clean pass through a gate. They are only drawn: nothing in the
+    // game reads them, and they use no random numbers.
+    scorePopup: {
+      life: 0.9, // s on screen; 0 switches them off
+      fade: 0.3, // s at the end over which one fades out
+      rise: 45, // u/s upward (toward the middle of a tunnel)
+      ahead: 260, // u; one is never nearer the craft than this, to be read
+      lift: 70, // u above the craft at which one won at the craft starts
+      size: 2, // text scale
+      max: 8, // most on screen at once; the oldest goes first
+    },
     // How speed is shown without being raised. Reduced motion turns off the
     // zoom, the shake and the speed lines; the markings and exhaust stay.
     speedFeel: {
@@ -1722,6 +1734,7 @@ const TR = (() => {
       this.fx = [];
       // Effects use their own seeded stream, so a run is fully repeatable.
       this.fxRandom = TR.rng(this.seed + this.index * 7919 + 17);
+      this.popups = [];
       this.install = null;
       this.serviceT = 0;
       this.tally = null;
@@ -2073,11 +2086,31 @@ const TR = (() => {
       if (o.dead) return;
       if (o.kind === "armored" && !force) return;
       o.dead = true;
-      this.score +=
+      const points =
         o.kind === "drone" ? 250 : o.kind === "flyer" ? T.flyer.score : 100;
+      this.score += points;
+      this.popup(points, o.z, o.x || 0, o.y || 0);
       if (o.kind === "drone" || o.kind === "flyer") this.kills++;
       this.burst(o.z, o.x || 0, o.y || 0, "#ff9d39", 18);
       this.emit("explode");
+    }
+    // A score number floating where the points were won. Display only.
+    popup(points, z, x, y) {
+      const S = T.scorePopup;
+      if (!(S.life > 0)) return;
+      const tube = this.track.segAt(z).type === "tube";
+      this.popups.push({ text: "+" + points, z, x, y, tube, t: S.life });
+      if (this.popups.length > S.max) this.popups.shift();
+    }
+    // The same for points won at the craft itself: the number starts above
+    // the craft (toward the middle of a tunnel), clear of its body.
+    popupAtCraft(points) {
+      const p = this.p,
+        lift = T.scorePopup.lift;
+      if (!p.tube) return this.popup(points, p.z, p.sx, p.sy - lift);
+      const r = Math.hypot(p.sx, p.sy) || 1,
+        k = Math.max(0, r - lift) / r;
+      this.popup(points, p.z, p.sx * k, p.sy * k);
     }
     // How far along the track the front of the shockwave has reached. The
     // damage and the drawn ring both go by this.
@@ -2589,6 +2622,7 @@ const TR = (() => {
               p.boostChain = (p.boostChain || 0) + 1;
               this.boosts++;
               this.score += T.boost.padScore * p.boostChain;
+              this.popupAtCraft(T.boost.padScore * p.boostChain);
               this.say(
                 p.boostChain > 1 ? "HYPERSPEED X" + p.boostChain : "HYPERSPEED",
                 "boost",
@@ -2614,7 +2648,11 @@ const TR = (() => {
               );
               if (same && outside && p.h < T.radius.gateClearHeight) {
                 this.damage(o, T.damage.gate);
-              } else this.score += 100;
+              } else {
+                // The bonus for a clean pass.
+                this.score += 100;
+                this.popupAtCraft(100);
+              }
             }
             break;
           case "drone":
@@ -2687,6 +2725,19 @@ const TR = (() => {
         f.y += f.vy * dt;
       }
       this.fx = this.fx.filter((f) => f.t > 0);
+      // Score numbers rise, stay ahead of the craft, and go.
+      for (const f of this.popups) {
+        const S = T.scorePopup;
+        f.t -= dt;
+        f.z = Math.max(f.z, p.z + S.ahead);
+        if (f.tube) {
+          const r = Math.hypot(f.x, f.y) || 1,
+            k = Math.max(0, r - S.rise * dt) / r;
+          f.x *= k;
+          f.y *= k;
+        } else f.y -= S.rise * dt;
+      }
+      this.popups = this.popups.filter((f) => f.t > 0);
       this.messageT = Math.max(0, this.messageT - dt);
       this.flash = Math.max(0, this.flash - dt * 1.8);
       this.shake *= Math.exp(-dt * 8);
@@ -4196,6 +4247,17 @@ const TR = (() => {
           g.arc(pp[0], pp[1], R * pp[2], 0, TAU);
           g.stroke();
         }
+      }
+      // Score numbers, at a readable size whatever their distance.
+      for (const f of game.popups) {
+        const S = TR.TUNING.scorePopup,
+          pp = this.project(f.z, f.x, f.y);
+        if (!pp) continue;
+        const show = clamp(f.t / S.fade, 0, 1),
+          x = clamp(pp[0], 30, W - 30),
+          y = clamp(pp[1] - 4 * S.size, 40, 336);
+        this.text(f.text, x, y + 2, `rgba(18,31,46,${show})`, S.size, "center");
+        this.text(f.text, x, y, `rgba(244,212,117,${show})`, S.size, "center");
       }
       if (game.flash > 0)
         this.rect(0, 0, W, H, "rgba(243,64,32," + game.flash * 0.45 + ")");

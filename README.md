@@ -53,6 +53,7 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 ## Speed feel and input
 - Speed reads faster without being faster: the view widens as the craft speeds up (clearly so in a boost), dashes and rings fixed to the track stream past, speed lines gather at the edge of the view, and the exhaust lengthens. Obstacles are drawn no smaller than before at cruise and at full boost; a test checks it.
 - Options has a Reduced motion switch, saved with the others: fixed zoom, no shake, no speed lines.
+- Score numbers float where points are won: at a kill, a boost pad and a clean pass through a gate (`TUNING.scorePopup`). Stars do not show one; there are too many. The numbers are drawn only and use no random numbers, so a run is the same with or without them.
 - Steering is a float from -1 to 1 throughout. Keys give the ends; a gamepad stick gives anything between, with a deadzone of 0.12 unless changed in Options (`TUNING.input`). The device that moved last steers; a change under `moveThreshold` does not count as moving.
 - While a boost chain is live the HUD shows the chain count, the next pad's score and the boost left.
 - `node tools/vehicles.mjs` prints how the vehicles differ (climb, fall-back, road, speed, boost, crash recovery) and flags handling measures where two are within 15%. Any tunnel or road tuning number can be tried without saving, for example `--handlingPower=0.6`.

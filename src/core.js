@@ -311,6 +311,18 @@ const TR = (() => {
       hp: 2,
       score: 300,
     },
+    // Score numbers that float where points are won: at a kill, a boost pad
+    // and a clean pass through a gate. They are only drawn: nothing in the
+    // game reads them, and they use no random numbers.
+    scorePopup: {
+      life: 0.9, // s on screen; 0 switches them off
+      fade: 0.3, // s at the end over which one fades out
+      rise: 45, // u/s upward (toward the middle of a tunnel)
+      ahead: 260, // u; one is never nearer the craft than this, to be read
+      lift: 70, // u above the craft at which one won at the craft starts
+      size: 2, // text scale
+      max: 8, // most on screen at once; the oldest goes first
+    },
     // How speed is shown without being raised. Reduced motion turns off the
     // zoom, the shake and the speed lines; the markings and exhaust stay.
     speedFeel: {
