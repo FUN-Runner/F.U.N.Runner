@@ -1309,7 +1309,7 @@
       );
       this.text("TIME", 320, 3, "#9db6bf", 1, "center");
       this.text(
-        String(Math.ceil(game.clockShown())).padStart(2, "0"),
+        game.clockText(),
         320,
         12,
         game.time < 8 ? "#ff7662" : "#f3ce78",

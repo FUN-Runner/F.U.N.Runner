@@ -639,6 +639,12 @@
     }
     // The clock as the HUD shows it: at the service stop it drains to zero
     // while the time line of the tally counts up.
+    // The clock as the HUD shows it: seconds and tenths, rounded up so that
+    // it reads 00.0 only when the time is gone.
+    clockText() {
+      const tenths = Math.max(0, Math.ceil(this.clockShown() * 10 - 1e-9));
+      return (tenths / 10).toFixed(1).padStart(4, "0");
+    }
     clockShown() {
       if (this.mode !== "service" || !this.tally) return this.time;
       const line = this.tally.lines.find((l) => l.key === "time");

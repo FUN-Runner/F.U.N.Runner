@@ -1309,6 +1309,36 @@ for (const [ship, up, label] of [
     "its six buttons fit the panel without touching",
   );
 }
+// 7. The clock shows tenths of a second.
+{
+  const g = clearCourse(0);
+  const shows = (time) => ((g.time = time), g.clockText());
+  check(
+    shows(23.44) === "23.5" && shows(23.4) === "23.4" && shows(9) === "09.0",
+    "the clock reads seconds and tenths, rounded up",
+  );
+  check(
+    shows(0.3) === "00.3" && shows(0.01) === "00.1" && shows(0) === "00.0",
+    "it reads 00.0 only when the time is gone",
+  );
+  check(shows(104.96) === "105.0", "and copes with three figures");
+  // The HUD draws that text.
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  const drawn = [];
+  const text = renderer.text;
+  renderer.text = function (s, ...rest) {
+    drawn.push(String(s));
+    return text.call(this, s, ...rest);
+  };
+  g.time = 31.27;
+  renderer.render(g);
+  check(drawn.includes("31.3"), "the HUD clock shows tenths");
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
