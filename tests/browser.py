@@ -1,5 +1,122 @@
-from playwright.sync_api import sync_playwright
+"""Browser smoke test: menu, vehicle select, launch, finish, service, next course.
+
+Needs Python Playwright. It uses the first Chrome or Chromium it finds; set
+CHROME_PATH to choose one. If none is found it falls back to the browser that
+`playwright install chromium` downloads.
+"""
+
+import os
+import shutil
+import sys
+import tempfile
 from pathlib import Path
-with sync_playwright() as p:
- b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']); page=b.new_page(viewport={'width':640,'height':400}); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
- page.set_content(Path('index.html').read_text());page.wait_for_timeout(150);page.screenshot(path='/tmp/tr-menu.png');page.keyboard.press('ArrowDown');page.keyboard.press('ArrowDown');page.keyboard.press('Enter');page.wait_for_timeout(100);assert page.evaluate('__tr.game.mode')=='garage';page.keyboard.press('ArrowRight');page.keyboard.press('Enter');page.keyboard.press('Enter');page.wait_for_timeout(100);assert page.evaluate('__tr.game.mode')=='map';page.keyboard.press('Enter');page.wait_for_timeout(3100);assert page.evaluate('__tr.game.mode')=='play';page.screenshot(path='/tmp/tr-race.png');page.evaluate('__tr.game.p.z=__tr.game.track.len-2');page.wait_for_timeout(1600);assert page.evaluate('__tr.game.mode')=='service';page.screenshot(path='/tmp/tr-service.png');page.keyboard.press('Enter');page.wait_for_timeout(1100);page.screenshot(path='/tmp/tr-install.png');assert page.evaluate('__tr.game.up.engine')==1;page.wait_for_timeout(1000);assert page.evaluate('__tr.game.install') is None;page.screenshot(path='/tmp/tr-installed.png');page.evaluate('__tr.game.action(5)');assert page.evaluate('__tr.game.mode')=='map';assert page.evaluate('__tr.game.up.engine')==1;assert not errors,errors;print('Browser menu, selection, launch, racing, service transition, installation, and next course passed.');b.close()
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+SHOTS = Path(tempfile.gettempdir())
+
+CANDIDATES = [
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    str(Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+COMMANDS = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"]
+
+
+def find_browser():
+    """Return the path of a Chrome or Chromium binary, or None."""
+    chosen = os.environ.get("CHROME_PATH")
+    if chosen:
+        if not Path(chosen).exists():
+            sys.exit(f"CHROME_PATH does not exist: {chosen}")
+        return chosen
+    for path in CANDIDATES:
+        if Path(path).exists():
+            return path
+    for command in COMMANDS:
+        found = shutil.which(command)
+        if found:
+            return found
+    return None
+
+
+def main():
+    browser_path = find_browser()
+    with sync_playwright() as p:
+        options = {"args": ["--no-sandbox"]}
+        if browser_path:
+            options["executable_path"] = browser_path
+        browser = p.chromium.launch(**options)
+        page = browser.new_page(viewport={"width": 640, "height": 400})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        def mode():
+            return page.evaluate("__tr.game.mode")
+
+        def shot(name):
+            page.screenshot(path=str(SHOTS / f"tr-{name}.png"))
+
+        # The standalone HTML is injected to avoid file URL restrictions.
+        page.set_content((ROOT / "index.html").read_text(encoding="utf-8"))
+        page.wait_for_timeout(150)
+        shot("menu")
+
+        # Menu -> vehicle select.
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(100)
+        assert mode() == "garage"
+
+        # Pick the next vehicle, confirm, start the campaign.
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("Enter")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(100)
+        assert mode() == "map"
+
+        # Launch and wait out the countdown.
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(3100)
+        assert mode() == "play"
+        shot("race")
+
+        # Force the finish and let the service stop begin.
+        page.evaluate("__tr.game.p.z=__tr.game.track.len-2")
+        page.wait_for_timeout(1600)
+        assert mode() == "service"
+        shot("service")
+
+        # Buy the first upgrade and watch it install.
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(1100)
+        shot("install")
+        assert page.evaluate("__tr.game.up.engine") == 1
+        page.wait_for_timeout(1000)
+        assert page.evaluate("__tr.game.install") is None
+        shot("installed")
+
+        # Next course keeps the upgrade.
+        page.evaluate("__tr.game.action(5)")
+        assert mode() == "map"
+        assert page.evaluate("__tr.game.up.engine") == 1
+
+        assert not errors, errors
+        print(
+            "Browser menu, selection, launch, racing, service transition, "
+            "installation, and next course passed."
+        )
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
