@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import { noInputBot, lineBot, runBot, botTable } from "./bots.mjs";
 const context = vm.createContext({ console });
 for (const n of ["core", "tracks", "game", "vehicle"])
   vm.runInContext(fs.readFileSync(`src/${n}.js`, "utf8"), context);
@@ -142,7 +143,7 @@ for (let i = 0; i < 6; i++) {
     k = 0;
   while (g.mode === "play" && n < 120 * 95) {
     if (pads[k] && g.p.z >= pads[k].z) {
-      g.p.boost = 2.1 * g.stat.boost;
+      g.p.boost = TR.TUNING.boost.duration * g.stat.boost;
       k++;
     }
     g.update(TR.STEP);
@@ -152,5 +153,52 @@ for (let i = 0; i < 6; i++) {
     g.mode === "service" && n * TR.STEP >= 30 && n * TR.STEP <= 90,
     "boosted duration in range " + i,
   );
+}
+// The standalone page must be exactly what build.mjs makes from the source.
+{
+  const template = fs.readFileSync("index.template.html", "utf8");
+  const scripts = [
+    "core",
+    "tracks",
+    "game",
+    "audio",
+    "vehicle",
+    "render",
+    "main",
+  ]
+    .map((n) => fs.readFileSync(`src/${n}.js`, "utf8"))
+    .join("\n");
+  check(
+    fs.readFileSync("index.html", "utf8") ===
+      template.replace("<!-- SCRIPTS -->", `<script>\n${scripts}\n</script>`),
+    "index.html matches the source (run node build.mjs)",
+  );
+}
+// Effects draw from a seeded stream, so two runs are identical in every detail.
+{
+  const play = () => {
+    const g = new TR.Game();
+    g.newRun(false);
+    g.mode = "play";
+    for (let i = 0; i < 120 * 12; i++)
+      g.update(TR.STEP, Math.sin(i / 40), true);
+    return JSON.stringify([g.p, g.fx, g.score]);
+  };
+  check(play() === play(), "deterministic simulation including effects");
+}
+// Scripted players. For now their results are only recorded and printed;
+// Phase 2 turns them into pass/fail rules.
+{
+  const rows = [];
+  for (const [name, bot] of [
+    ["noInputBot", noInputBot],
+    ["lineBot", lineBot],
+  ])
+    for (let i = 0; i < TR.courses.length; i++) {
+      const r = runBot(TR, i, bot);
+      check(Number.isFinite(r.timeLeft), "bot run completes " + name + " " + i);
+      rows.push({ bot: name, ...r });
+    }
+  console.log(botTable(rows));
 }
 console.log(`${count} checks passed`);
