@@ -201,11 +201,11 @@ const TR = (() => {
       steerForce: 27.3, // full steer at cruise speed
       steerSpeedPower: 2, // steer scales with (speed / cruise) ^ this ...
       steerMinFactor: 0.3, // ... but never below this share
-      handlingPower: 0.35, // steer scales with ship handling ^ this
+      handlingPower: 0.5, // steer scales with ship handling ^ this
       // Above vertical, steering fades to this share at cruise speed (times
       // the same speed factor, capped at 1), over ceilingGripSpan rad. It keeps
       // an unboosted craft from steering itself over the ceiling on a straight.
-      ceilingGrip: 0.5,
+      ceilingGrip: 0.45,
       ceilingGripSpan: 0.3,
       floorPull: 30, // pull back to the floor
       dampCoast: 7, // damping with no steering input

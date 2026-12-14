@@ -743,6 +743,99 @@ for (const [ship, up, label] of [
     "the exhaust is longer at cruise than at rest, and longest in a boost",
   );
 }
+// ---- Reachability: every star and gate opening, in every vehicle ----
+// In a tunnel a vehicle can hold any angle from where full steer one way
+// balances the bend and the floor pull to where full steer the other way
+// does (all the way round, if nothing stops it). A star counts as reachable
+// if the craft can touch it from inside that range, a gate if any of its
+// opening lies inside it. On the road the range is rail to rail.
+{
+  const Q = TR.TUNING.tunnel,
+    HALF = Math.PI / 2;
+  const holdable = (push, steer) => {
+    const grip = (theta) => {
+      const above = Math.abs(theta) - HALF;
+      return above > 0
+        ? TR.lerp(
+            1,
+            Math.min(1, Q.ceilingGrip),
+            TR.smooth(above / Q.ceilingGripSpan),
+          )
+        : 1;
+    };
+    const natural = Math.asin(TR.clamp(push / Q.floorPull, -1, 1));
+    const limit = (dir) => {
+      let theta = natural;
+      for (;;) {
+        const next = theta + dir * 0.002;
+        if (Math.abs(next) >= Math.PI) return dir * Math.PI;
+        const torque =
+          dir * steer * grip(next) + push - Q.floorPull * Math.sin(next);
+        if (dir * torque <= 0) return theta;
+        theta = next;
+      }
+    };
+    return [limit(-1), limit(1)];
+  };
+  const touch = 2 * Math.asin(TR.TUNING.radius.star / 2 / TR.RS); // rad a craft can be from a star and still take it
+  const tracks = [
+    ...TR.courses.map((_, i) => [i, false, String(i + 1)]),
+    ...[0, 1, 2].map((i) => [i, true, "E" + (i + 1)]),
+  ];
+  const nearMisses = [];
+  TR.SHIPS.forEach((vehicle, ship) => {
+    const g = new TR.Game();
+    g.shipIndex = ship;
+    const steer = Q.steerForce * Math.pow(g.stat.handling, Q.handlingPower);
+    let stars = 0,
+      gates = 0,
+      starsOut = [],
+      gatesOut = [];
+    for (const [index, endless, label] of tracks) {
+      g.newRun(endless);
+      g.index = index;
+      g.loadTrack();
+      const t = g.track;
+      for (const o of t.objects) {
+        if (o.kind !== "star" && o.kind !== "gate") continue;
+        const tube = o.env === "tube";
+        const [low, high] = tube
+          ? holdable(TR.bendPush(t.bendAt(o.z), 1), steer)
+          : [-g.roadLimit(o.z), g.roadLimit(o.z)];
+        const at = tube ? TR.angle(o.a, HALF) : o.x;
+        if (o.kind === "star") {
+          stars++;
+          const beyond = Math.max(low - at, at - high, 0);
+          if (beyond > (tube ? touch : TR.TUNING.radius.star))
+            starsOut.push(`${label} z${Math.round(o.z)}`);
+          else if (beyond > 0 && tube)
+            nearMisses.push(
+              `${vehicle.name} ${label} z${Math.round(o.z)}: star ${Math.round((beyond * 180) / Math.PI)} deg past the holdable angle`,
+            );
+        } else {
+          gates++;
+          const half = tube ? o.gapAngle : o.gap * (t.segAt(o.z).w - 20);
+          if (at + half < low || at - half > high)
+            gatesOut.push(`${label} z${Math.round(o.z)}`);
+        }
+      }
+    }
+    check(
+      starsOut.length === 0,
+      `${vehicle.name}: all ${stars} stars are within reach (out of reach: ${starsOut.join(", ") || "none"})`,
+    );
+    check(
+      gatesOut.length === 0,
+      `${vehicle.name}: all ${gates} gate openings are within reach (out of reach: ${gatesOut.join(", ") || "none"})`,
+    );
+  });
+  // Stars whose centre is past the angle a vehicle can hold, but which it
+  // still touches. Printed so that they stay in view.
+  console.log(
+    `stars past the holdable angle but still collectable: ${nearMisses.length}` +
+      nearMisses.map((m) => "\n  " + m).join(""),
+  );
+}
 // ---- Phase 3: moving traffic and flying attackers ----
 {
   const M = TR.TUNING.traffic,
@@ -1072,7 +1165,7 @@ for (const [ship, up, label] of [
 // - lineBot (steers for stars, avoids obstacles) finishes every course and
 //   endless sector in every vehicle. Limits are its own time plus that
 //   track's slack, so the time it has left, as a share of the time it used,
-//   is within 3 points of the slack. In the Vector it is never hit and
+//   is within 3 points of the slack. In every vehicle it is never hit and
 //   meets the star target.
 // - noInputBot (never steers) is hit at least 3 times from course 2 on. On
 //   campaign courses 2 to 6, in every vehicle, it never earns gold and has
@@ -1106,12 +1199,9 @@ for (const [ship, up, label] of [
         TR.limitFrom(untimed.seconds, run.course, !!run.endless) === r.limit,
         `the stored limit for ${name} is current (run node tools/limits.mjs --write)`,
       );
-      if (ship === 0) {
-        check(r.hits === 0, `lineBot is never hit on ${run.label}`);
-        check(
-          r.stars >= r.target,
-          `lineBot meets the star target on ${run.label}`,
-        );
+      {
+        check(r.hits === 0, `lineBot is never hit in ${name}`);
+        check(r.stars >= r.target, `lineBot meets the star target in ${name}`);
       }
       // noInputBot
       const n = runBot(TR, run.course, noInputBot, ship, run.endless);
