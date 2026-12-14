@@ -1,7 +1,7 @@
 # Arcade reference: S.T.U.N. Runner (Atari Games, 1989)
 
 A description of mechanics and layout, written so F.U.N. Runner can play more like the arcade original.
-It is reference only. Do not copy the original's art, names, logos or on-screen text into the game. Level names below are here so that claims can be checked against the footage.
+It is reference only. Do not copy the original's art, names, logos or on-screen text into the game. For that reason levels are identified by number, and on-screen wording is paraphrased, not quoted. Every claim can still be checked through its timestamp link.
 
 ## Sources and method
 
@@ -25,33 +25,33 @@ Each timestamp links to that moment. The sparse pass and dense passes used the c
 
 "Limit" is the clock value at the start. "Used" is how much of it run A spent (≈, ±2 s); A is an expert who uses boosts, so it is a fast time. "Stars" is the count needed, together with finishing, to earn a shockwave. Section types come from the map screen's colour key: **T** tunnel, **NT** narrow tunnel, **W** wide flats, **N** narrow flats, **C** construction. **Fork** marks a branching route. **SW** counts the shockwave markers drawn on the map.
 
-| # | Name | Limit (s) | Used (s) | Stars | Sections | Theme or goal | Map |
-|--:|---|--:|--:|--:|---|---|---|
-| 1 | Cake-Walk | 35.0 | 29 | none | W, C, T | follow the red stars | [A 0:18](https://youtu.be/U6CPtjyr19M?t=18) |
-| 2 | Boost Boulevard | 45.5 | 43 | none | T, W | boost pads and lasers | [A 1:03](https://youtu.be/U6CPtjyr19M?t=63) |
-| 3 | Blood Alley | 53.5 | 46 | 11 | T, NT | green stars, armoured drones | [A 1:56](https://youtu.be/U6CPtjyr19M?t=116) |
-| 4 | Roller-Coaster | 61.5 | 59 | 19 | T, W | "mag cycles" | [A 2:52](https://youtu.be/U6CPtjyr19M?t=172) |
-| 5 | Boost Challenge | 63.5 | all | none | T, NT, W | hit the most boost pads | [A 4:09](https://youtu.be/U6CPtjyr19M?t=249) |
-| 6 | Outer Drive | 62.0 | 59 | 28 | T, SW 1 | repeated S-bends | [A 5:19](https://youtu.be/U6CPtjyr19M?t=319) |
-| 7 | Ramp-Alot | 55.0 | 54 | 15 | T, W, N, SW 2 | ramps | [A 6:29](https://youtu.be/U6CPtjyr19M?t=389) |
-| 8 | Split Decision | 41.0 | 40 | 19 | T, W, Fork | two routes | [A 7:49](https://youtu.be/U6CPtjyr19M?t=469) |
-| 9 | Close Call | 48.5 | 47 | 20 | T, W, N, SW 1 | attack drones | [A 8:48](https://youtu.be/U6CPtjyr19M?t=528) |
-| 10 | Bonus Star Challenge | 75.0 | all | 70 | T, W, NT | collect the most green stars | [A 9:59](https://youtu.be/U6CPtjyr19M?t=599) |
-| 11 | The Labyrinth | 55.0 | 51 | 22 | all five, Fork, SW 2 | free choice of route | [A 11:42](https://youtu.be/U6CPtjyr19M?t=702) |
-| 12 | The Coat-Hanger | 46.0 | 44 | 19 | T, NT, W, Fork | wide and narrow tunnels | [A 12:52](https://youtu.be/U6CPtjyr19M?t=772) |
-| 13 | The Clover-Leaf | 62.0 | 61 | 21 | T, W, C | "probots"; construction slows you | [A 13:53](https://youtu.be/U6CPtjyr19M?t=833) |
-| 14 | McNamara's Revenge | 52.0 | 52 | 23 | all five, Fork, SW 2 | many drones | [A 15:09](https://youtu.be/U6CPtjyr19M?t=909) |
-| 15 | Kill Challenge | 63.5 | 61 | 20 | T, C, W, NT | destroy the most vehicles | [A 16:20](https://youtu.be/U6CPtjyr19M?t=980) |
-| 16 | Knee Jerk | 58.5 | 58 | 21 | T, NT, W, N, SW 1 | endurance | [A 17:49](https://youtu.be/U6CPtjyr19M?t=1069) |
-| 17 | 3-Ring-Circus | 68.0 | 68 | 36 | T, W, N, C | boost pads | [A 18:58](https://youtu.be/U6CPtjyr19M?t=1138) |
-| 18 | Probot Hell | 53.0 | 52 | 21 | T, NT, C | shoot first | [A 20:18](https://youtu.be/U6CPtjyr19M?t=1218) |
-| 19 | Satan's Slalom | 41.0 | 40 | 16 | T, W, N, C, SW 1 | slalom | [A 21:16](https://youtu.be/U6CPtjyr19M?t=1276) |
-| 20 | The Death Spiral | 49.0 | 48 | 21 | T, W, N, C, SW 1 | concentric loops | [A 22:13](https://youtu.be/U6CPtjyr19M?t=1333) |
-| 21 | Figure 8 | 55.5 | 54 | 20 | T, NT, W, N, C | crossing loops | [A 23:13](https://youtu.be/U6CPtjyr19M?t=1393) |
-| 22 | The Jigsaw | 47.0 | 46 | 20 | T, NT, W, N, SW 1 | long S-bends | [A 24:25](https://youtu.be/U6CPtjyr19M?t=1465) |
-| 23 | Ultimate Challenge | 90.0 | all | none | all five, SW 2 | ranked by feet travelled | [A 25:29](https://youtu.be/U6CPtjyr19M?t=1529) |
+| # | Limit (s) | Used (s) | Stars | Sections | Theme or goal | Map |
+|--:|--:|--:|--:|---|---|---|
+| 1 | 35.0 | 29 | none | W, C, T | follow the red stars | [A 0:18](https://youtu.be/U6CPtjyr19M?t=18) |
+| 2 | 45.5 | 43 | none | T, W | boost pads and lasers | [A 1:03](https://youtu.be/U6CPtjyr19M?t=63) |
+| 3 | 53.5 | 46 | 11 | T, NT | green stars, armoured vehicles | [A 1:56](https://youtu.be/U6CPtjyr19M?t=116) |
+| 4 | 61.5 | 59 | 19 | T, W | a named fast enemy type | [A 2:52](https://youtu.be/U6CPtjyr19M?t=172) |
+| 5 | 63.5 | all | none | T, NT, W | hit the most boost pads | [A 4:09](https://youtu.be/U6CPtjyr19M?t=249) |
+| 6 | 62.0 | 59 | 28 | T, SW 1 | repeated S-bends | [A 5:19](https://youtu.be/U6CPtjyr19M?t=319) |
+| 7 | 55.0 | 54 | 15 | T, W, N, SW 2 | ramps | [A 6:29](https://youtu.be/U6CPtjyr19M?t=389) |
+| 8 | 41.0 | 40 | 19 | T, W, Fork | two routes | [A 7:49](https://youtu.be/U6CPtjyr19M?t=469) |
+| 9 | 48.5 | 47 | 20 | T, W, N, SW 1 | attack drones | [A 8:48](https://youtu.be/U6CPtjyr19M?t=528) |
+| 10 | 75.0 | all | 70 | T, W, NT | collect the most green stars | [A 9:59](https://youtu.be/U6CPtjyr19M?t=599) |
+| 11 | 55.0 | 51 | 22 | all five, Fork, SW 2 | free choice of route | [A 11:42](https://youtu.be/U6CPtjyr19M?t=702) |
+| 12 | 46.0 | 44 | 19 | T, NT, W, Fork | wide and narrow tunnels | [A 12:52](https://youtu.be/U6CPtjyr19M?t=772) |
+| 13 | 62.0 | 61 | 21 | T, W, C | a named lurking enemy type; construction slows you | [A 13:53](https://youtu.be/U6CPtjyr19M?t=833) |
+| 14 | 52.0 | 52 | 23 | all five, Fork, SW 2 | many drones | [A 15:09](https://youtu.be/U6CPtjyr19M?t=909) |
+| 15 | 63.5 | 61 | 20 | T, C, W, NT | destroy the most vehicles | [A 16:20](https://youtu.be/U6CPtjyr19M?t=980) |
+| 16 | 58.5 | 58 | 21 | T, NT, W, N, SW 1 | endurance | [A 17:49](https://youtu.be/U6CPtjyr19M?t=1069) |
+| 17 | 68.0 | 68 | 36 | T, W, N, C | boost pads | [A 18:58](https://youtu.be/U6CPtjyr19M?t=1138) |
+| 18 | 53.0 | 52 | 21 | T, NT, C | shoot first | [A 20:18](https://youtu.be/U6CPtjyr19M?t=1218) |
+| 19 | 41.0 | 40 | 16 | T, W, N, C, SW 1 | slalom | [A 21:16](https://youtu.be/U6CPtjyr19M?t=1276) |
+| 20 | 49.0 | 48 | 21 | T, W, N, C, SW 1 | concentric loops | [A 22:13](https://youtu.be/U6CPtjyr19M?t=1333) |
+| 21 | 55.5 | 54 | 20 | T, NT, W, N, C | crossing loops | [A 23:13](https://youtu.be/U6CPtjyr19M?t=1393) |
+| 22 | 47.0 | 46 | 20 | T, NT, W, N, SW 1 | long S-bends | [A 24:25](https://youtu.be/U6CPtjyr19M?t=1465) |
+| 23 | 90.0 | all | none | all five, SW 2 | ranked by feet travelled | [A 25:29](https://youtu.be/U6CPtjyr19M?t=1529) |
 
-The second run shows the same names, maps, hints and limits for all 23 ([B 2:00](https://youtu.be/pU53Jwm_Rq8?t=120), [B 6:04](https://youtu.be/pU53Jwm_Rq8?t=364), [B 12:35](https://youtu.be/pU53Jwm_Rq8?t=755), [B 19:11](https://youtu.be/pU53Jwm_Rq8?t=1151), [B 29:25](https://youtu.be/pU53Jwm_Rq8?t=1765)).
+The second run shows the same titles, maps, hints and limits for all 23 ([B 2:00](https://youtu.be/pU53Jwm_Rq8?t=120), [B 6:04](https://youtu.be/pU53Jwm_Rq8?t=364), [B 12:35](https://youtu.be/pU53Jwm_Rq8?t=755), [B 19:11](https://youtu.be/pU53Jwm_Rq8?t=1151), [B 29:25](https://youtu.be/pU53Jwm_Rq8?t=1765)).
 
 ## Track pieces
 
@@ -66,7 +66,7 @@ The second run shows the same names, maps, hints and limits for all 23 ([B 2:00]
 | Tunnel mouth | A tube standing at the end of the road. The first stretch has a roof of open ribs. | [A 0:28](https://youtu.be/U6CPtjyr19M?t=28), [A 0:29](https://youtu.be/U6CPtjyr19M?t=29) |
 | Iris door | Orange and black shutter segments at a tunnel mouth or exit that open as you arrive. I saw no damage from one. | [A 0:30](https://youtu.be/U6CPtjyr19M?t=30), [A 13:38](https://youtu.be/U6CPtjyr19M?t=818) |
 | Fork | The tube or road splits; the map shows both routes rejoining. | [A 7:49](https://youtu.be/U6CPtjyr19M?t=469), [A 11:42](https://youtu.be/U6CPtjyr19M?t=702) |
-| Signs | A curved "CAUTION" sign inside tubes before ramps, white arrow signs showing the next bend's direction, and a "STATION" sign before the finish. | [A 14:00](https://youtu.be/U6CPtjyr19M?t=840), [A 1:14](https://youtu.be/U6CPtjyr19M?t=74), [A 0:45](https://youtu.be/U6CPtjyr19M?t=45) |
+| Signs | A curved one-word warning sign inside tubes before ramps, white arrow signs showing the next bend's direction, and a curved sign announcing the stop before the finish. | [A 14:00](https://youtu.be/U6CPtjyr19M?t=840), [A 1:14](https://youtu.be/U6CPtjyr19M?t=74), [A 0:45](https://youtu.be/U6CPtjyr19M?t=45) |
 
 A flat-to-tunnel change is continuous: the road narrows into the tube's floor strip and the walls rise around it, with no cut ([A 0:28](https://youtu.be/U6CPtjyr19M?t=28), [A 0:29](https://youtu.be/U6CPtjyr19M?t=29), [A 0:30](https://youtu.be/U6CPtjyr19M?t=30)).
 
@@ -89,7 +89,7 @@ A flat-to-tunnel change is continuous: the road narrows into the tube's floor st
 | Boosted | 942 | [A 1:12](https://youtu.be/U6CPtjyr19M?t=72), [A 2:16](https://youtu.be/U6CPtjyr19M?t=136) |
 | Construction (approx.) | 575–630 | [A 17:18](https://youtu.be/U6CPtjyr19M?t=1038), [A 17:24](https://youtu.be/U6CPtjyr19M?t=1044) |
 | Brief dip (probably a minor hit; cause not confirmed) | about 490–550, back to cruise within about 1 s | [A 1:27](https://youtu.be/U6CPtjyr19M?t=87), [A 1:29](https://youtu.be/U6CPtjyr19M?t=89) |
-| Armoured drone crash | about 208 | [A 10:15](https://youtu.be/U6CPtjyr19M?t=615) |
+| Armoured vehicle crash | about 208 | [A 10:15](https://youtu.be/U6CPtjyr19M?t=615) |
 
 - **Single boost:** reaches 942 in about 0.5 s, holds for about 2.5 s and decays over about 1.5 s, about 4.5 s above cruise in total ([A 1:22](https://youtu.be/U6CPtjyr19M?t=82), [A 1:26](https://youtu.be/U6CPtjyr19M?t=86)).
 - **Chained pads** hold 942 continuously ([A 1:12](https://youtu.be/U6CPtjyr19M?t=72), [A 1:18](https://youtu.be/U6CPtjyr19M?t=78)).
@@ -105,16 +105,16 @@ A flat-to-tunnel change is continuous: the road narrows into the tube's floor st
 
 ## Hazards and enemies
 
-Names are used only where a banner or hint ties them to what is on screen.
+Types are described by appearance. The original's own names for them are left out.
 
 | Type | Look and movement | Shoots? | Cost of a hit | Source |
 |---|---|---|---|---|
-| Armoured drone | Large grey wedge with red lights, on flats and in tubes, sometimes in pairs or threes. A banner says it cannot be destroyed. | Not seen | Speed to about 208, about 5 s to recover | [A 3:24](https://youtu.be/U6CPtjyr19M?t=204), [A 10:14](https://youtu.be/U6CPtjyr19M?t=614), [A 10:15](https://youtu.be/U6CPtjyr19M?t=615) |
+| Armoured vehicle | Large grey wedge with red lights, on flats and in tubes, sometimes in pairs or threes. A banner says it cannot be destroyed. | Not seen | Speed to about 208, about 5 s to recover | [A 3:24](https://youtu.be/U6CPtjyr19M?t=204), [A 10:14](https://youtu.be/U6CPtjyr19M?t=614), [A 10:15](https://youtu.be/U6CPtjyr19M?t=615) |
 | Small drones | Orange wedge-shaped objects, often in groups, in tubes and on flats. Lasers or a shockwave burst them into shards for 25–100 points. | Not seen | Speed dip expected; not isolated | [A 3:05](https://youtu.be/U6CPtjyr19M?t=185), [A 18:03](https://youtu.be/U6CPtjyr19M?t=1083) |
 | Flying attacker | Red and white craft hovering above the road. | Appears to: yellow streaks travel toward the player | Not determined | [A 6:46](https://youtu.be/U6CPtjyr19M?t=406), [A 6:47](https://youtu.be/U6CPtjyr19M?t=407) |
 | Other road vehicles | A purple and black craft, a pale blue dome, and a dark winged shape overhead. | Not determined | Not determined | [A 15:45](https://youtu.be/U6CPtjyr19M?t=945), [A 1:13](https://youtu.be/U6CPtjyr19M?t=73), [A 14:03](https://youtu.be/U6CPtjyr19M?t=843) |
 
-The hints also name "mag cycles" and "probots" ([A 2:52](https://youtu.be/U6CPtjyr19M?t=172), [A 13:53](https://youtu.be/U6CPtjyr19M?t=833)); I could not match either to a particular model with confidence.
+Two map hints each name a further enemy type ([A 2:52](https://youtu.be/U6CPtjyr19M?t=172), [A 13:53](https://youtu.be/U6CPtjyr19M?t=833)); I could not match either name to a particular model with confidence.
 
 Laser fire is a pair of yellow bolts from a gun on the craft, fired with the triggers ([A 1:03](https://youtu.be/U6CPtjyr19M?t=63), [A 18:02](https://youtu.be/U6CPtjyr19M?t=1082)).
 
@@ -134,9 +134,9 @@ Laser fire is a pair of yellow bolts from a gun on the craft, fired with the tri
 
 ## Shields, damage and failure
 
-- The craft has shields, reported at the end of a level as "remaining". Values of 2 to 6 were seen, paying 500, 1,000, 2,000, 4,000 and 8,000 points ([A 15:05](https://youtu.be/U6CPtjyr19M?t=905), [A 13:44](https://youtu.be/U6CPtjyr19M?t=824), [A 18:55](https://youtu.be/U6CPtjyr19M?t=1135), [A 2:45](https://youtu.be/U6CPtjyr19M?t=165), [A 22:05](https://youtu.be/U6CPtjyr19M?t=1325)).
+- The craft has shields, counted at the end of a level. Values of 2 to 6 were seen, paying 500, 1,000, 2,000, 4,000 and 8,000 points ([A 15:05](https://youtu.be/U6CPtjyr19M?t=905), [A 13:44](https://youtu.be/U6CPtjyr19M?t=824), [A 18:55](https://youtu.be/U6CPtjyr19M?t=1135), [A 2:45](https://youtu.be/U6CPtjyr19M?t=165), [A 22:05](https://youtu.be/U6CPtjyr19M?t=1325)).
 - Side pieces of the craft disappear as a run takes damage, and an arm refits them at the station ([A 13:44](https://youtu.be/U6CPtjyr19M?t=824), [A 20:41](https://youtu.be/U6CPtjyr19M?t=1241)).
-- Running out of time ends the run: a "game over, out of time" card appears while the craft coasts ([E 8:26](https://youtu.be/oroEuea6nCc?t=506), [F 12:23](https://youtu.be/Q4j_zXQGVFA?t=743)).
+- Running out of time ends the run: a card saying the game is over because time ran out appears while the craft coasts ([E 8:26](https://youtu.be/oroEuea6nCc?t=506), [F 12:23](https://youtu.be/Q4j_zXQGVFA?t=743)).
 - **Continue:** the level's map returns with a countdown of about 15 s offering another try at the same level for more coins ([E 8:31](https://youtu.be/oroEuea6nCc?t=511)). If it expires, high-score entry follows ([E 8:48](https://youtu.be/oroEuea6nCc?t=528)).
 - **Low time:** under roughly 10 s the craft flashes yellow ([A 5:09](https://youtu.be/U6CPtjyr19M?t=309), [A 13:42](https://youtu.be/U6CPtjyr19M?t=822)).
 - Challenge levels end when the clock reaches zero, with no game over ([A 5:09](https://youtu.be/U6CPtjyr19M?t=309), [A 11:26](https://youtu.be/U6CPtjyr19M?t=686)).
@@ -148,11 +148,11 @@ Everything persistent is in one strip along the bottom; the rest of the screen i
 
 | Position | Element |
 |---|---|
-| Left | TIME (tenths of a second), BEST (best time remaining), SCORE |
-| Left of centre | LEVEL number with a small bar; shockwave icons below |
-| Centre | MPH number and a red bar graph that rises with speed, with extra yellow bars when boosted |
-| Right, "your" column | Boosts, kills, stars for this level |
-| Right, "best" column | Record boosts, kills, stars |
+| Left | Time remaining (tenths of a second), best time remaining, score |
+| Left of centre | Level number with a small bar; shockwave icons below |
+| Centre | Speed in MPH and a red bar graph that rises with speed, with extra yellow bars when boosted |
+| Right, first column | Boosts, kills, stars for this level |
+| Right, second column | Record boosts, kills, stars |
 
 Floating score numbers appear in the world at the point of a kill, boost or bonus ([A 3:13](https://youtu.be/U6CPtjyr19M?t=193), [A 1:12](https://youtu.be/U6CPtjyr19M?t=72)). There is no progress bar; the map screen is the only route overview.
 
@@ -160,14 +160,14 @@ Floating score numbers appear in the world at the point of a kill, boost or bonu
 
 In order:
 
-1. A "STATION" sign appears in the tube and a door opens onto a station area with a skyline ([A 0:45](https://youtu.be/U6CPtjyr19M?t=45), [A 0:46](https://youtu.be/U6CPtjyr19M?t=46), [A 13:42](https://youtu.be/U6CPtjyr19M?t=822)).
+1. A sign announcing the stop appears in the tube and a door opens onto a station area with a skyline ([A 0:45](https://youtu.be/U6CPtjyr19M?t=45), [A 0:46](https://youtu.be/U6CPtjyr19M?t=46), [A 13:42](https://youtu.be/U6CPtjyr19M?t=822)).
 2. The craft crosses a red and white stripe and coasts to a stop ([A 0:46](https://youtu.be/U6CPtjyr19M?t=46), [A 0:47](https://youtu.be/U6CPtjyr19M?t=47)).
 3. Remaining time drains into the score at 1,000 points per second ([A 0:47](https://youtu.be/U6CPtjyr19M?t=47), [A 0:49](https://youtu.be/U6CPtjyr19M?t=49)).
 4. **After level 1 only:** the camera cuts to straight overhead. Arms from both sides fit side fins, a second pair fits the nose section, then the camera returns behind the craft and an arm from above fits the gun ([A 0:51](https://youtu.be/U6CPtjyr19M?t=51), [A 0:52](https://youtu.be/U6CPtjyr19M?t=52), [A 0:54](https://youtu.be/U6CPtjyr19M?t=54), [A 0:57](https://youtu.be/U6CPtjyr19M?t=57)). This takes about 7 s.
 5. **Later levels:** a box reports whether a shockwave was earned, the star count, shields remaining and their points, for about 3 s, while an arm reaches in from the left ([A 13:43](https://youtu.be/U6CPtjyr19M?t=823), [A 13:45](https://youtu.be/U6CPtjyr19M?t=825)).
 6. Fade to black ([A 13:47](https://youtu.be/U6CPtjyr19M?t=827)).
 7. **After a challenge level:** name entry for that challenge's table ([A 5:15](https://youtu.be/U6CPtjyr19M?t=315), [A 11:30](https://youtu.be/U6CPtjyr19M?t=690), [A 17:45](https://youtu.be/U6CPtjyr19M?t=1065)).
-8. Map screen: the route draws on a grid beside a colour key, then the name and hint type out, with the star target and "levels until the next challenge" ([A 1:00](https://youtu.be/U6CPtjyr19M?t=60), [A 1:03](https://youtu.be/U6CPtjyr19M?t=63)).
+8. Map screen: the route draws on a grid beside a colour key, then the level title and a hint type out, with the star target and a count of levels until the next challenge ([A 1:00](https://youtu.be/U6CPtjyr19M?t=60), [A 1:03](https://youtu.be/U6CPtjyr19M?t=63)).
 9. Fade in at the next start line. The clock holds briefly, then play begins with no 3-2-1 count ([A 2:56](https://youtu.be/U6CPtjyr19M?t=176), [A 2:57](https://youtu.be/U6CPtjyr19M?t=177)).
 
 There is no shop, currency or part choice.
@@ -188,7 +188,7 @@ Challenge map screens have a red frame and show the current record holders. Afte
 - What the yoke was doing at any moment. So: whether the craft falls back by itself with no input, how much of the outside-wall ride is physics rather than steering, and steering response rates.
 - How many hits cost one shield, which hazards cost what, the starting and maximum shield count, and what happens at zero.
 - Whether enemy fire does damage.
-- Which vehicle models are the "mag cycles" and "probots".
+- Which vehicle models the two enemy names in the map hints refer to.
 - The exact construction slowdown, separated from contact with ramps and vehicles.
 - Whether scraping a side wall on the flats costs anything.
 - The maximum number of shockwaves held, and the wave's exact range.
