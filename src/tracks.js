@@ -1010,6 +1010,13 @@
     // Courses with single stars take their target from the star count.
     if (!def.rows)
       track.target = Math.round(K.starTargetShare * track.starTotal);
+    // Stars needed for gold: the target, except on a course of star rows.
+    track.goldStars = def.rows
+      ? Math.max(
+          track.target,
+          Math.round(TUNING.medal.rowsGoldShare * track.starTotal),
+        )
+      : track.target;
     return track;
   }
   Object.assign(TR, { courses, makeTrack });

@@ -425,6 +425,10 @@ const TR = (() => {
       // flying a clean line and using some boosts.
       goldTimeShare: 0.05,
       silverShare: 0.6, // share of the star target
+      // On a course of star rows (course 1) the target is low, so that a
+      // first run completes it. Gold there asks for this share of all the
+      // course's stars instead. Elsewhere the target already is that share.
+      rowsGoldShare: 0.75,
     },
     damage: {
       invulnerable: 0.75, // s of immunity after a hit

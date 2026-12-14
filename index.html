@@ -426,6 +426,10 @@ const TR = (() => {
       // flying a clean line and using some boosts.
       goldTimeShare: 0.05,
       silverShare: 0.6, // share of the star target
+      // On a course of star rows (course 1) the target is low, so that a
+      // first run completes it. Gold there asks for this share of all the
+      // course's stars instead. Elsewhere the target already is that share.
+      rowsGoldShare: 0.75,
     },
     damage: {
       invulnerable: 0.75, // s of immunity after a hit
@@ -1626,6 +1630,13 @@ const TR = (() => {
     // Courses with single stars take their target from the star count.
     if (!def.rows)
       track.target = Math.round(K.starTargetShare * track.starTotal);
+    // Stars needed for gold: the target, except on a course of star rows.
+    track.goldStars = def.rows
+      ? Math.max(
+          track.target,
+          Math.round(TUNING.medal.rowsGoldShare * track.starTotal),
+        )
+      : track.target;
     return track;
   }
   Object.assign(TR, { courses, makeTrack });
@@ -2208,7 +2219,7 @@ const TR = (() => {
         lines: pay.lines,
         earned,
         medal:
-          this.stars >= this.track.target &&
+          this.stars >= this.track.goldStars &&
           this.time >= T.medal.goldTimeShare * this.track.time
             ? "GOLD"
             : this.stars >= this.track.target * T.medal.silverShare
@@ -3679,6 +3690,8 @@ const TR = (() => {
       this.text(t.time + " SEC", 383, 133, "#f2ebd3", 3);
       this.text("STAR TARGET", 383, 166, "#9db7c0", 1);
       this.text(t.target + " / " + t.starTotal, 383, 180, "#e3bc65", 2);
+      if (t.goldStars > t.target)
+        this.text("GOLD NEEDS " + t.goldStars, 383, 198, "#9db7c0", 1);
       this.text("SHOCKWAVES " + game.charges, 383, 210, "#b8d7d3", 2);
       let words = t.hint.split(" "),
         line = "",

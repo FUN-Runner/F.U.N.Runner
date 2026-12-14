@@ -575,7 +575,7 @@
         lines: pay.lines,
         earned,
         medal:
-          this.stars >= this.track.target &&
+          this.stars >= this.track.goldStars &&
           this.time >= T.medal.goldTimeShare * this.track.time
             ? "GOLD"
             : this.stars >= this.track.target * T.medal.silverShare

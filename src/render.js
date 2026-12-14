@@ -299,6 +299,8 @@
       this.text(t.time + " SEC", 383, 133, "#f2ebd3", 3);
       this.text("STAR TARGET", 383, 166, "#9db7c0", 1);
       this.text(t.target + " / " + t.starTotal, 383, 180, "#e3bc65", 2);
+      if (t.goldStars > t.target)
+        this.text("GOLD NEEDS " + t.goldStars, 383, 198, "#9db7c0", 1);
       this.text("SHOCKWAVES " + game.charges, 383, 210, "#b8d7d3", 2);
       let words = t.hint.split(" "),
         line = "",

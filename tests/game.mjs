@@ -1676,6 +1676,71 @@ for (const [ship, up, label] of [
     "courses with single stars are not affected",
   );
 }
+// 12. Course 1: gold needs 75% of its stars. Completing it, and what it
+// pays, go by the target as before.
+{
+  const M = TR.TUNING.medal;
+  const t = TR.makeTrack(0);
+  check(
+    t.goldStars === Math.round(M.rowsGoldShare * t.starTotal) &&
+      t.goldStars === 162 &&
+      t.target === 61,
+    `course 1: target ${t.target}, gold at ${t.goldStars} of ${t.starTotal} stars`,
+  );
+  for (let i = 1; i < TR.courses.length; i++) {
+    const other = TR.makeTrack(i);
+    check(
+      other.goldStars === other.target,
+      `course ${i + 1}: gold still goes by the target`,
+    );
+  }
+  check(
+    [0, 1, 2].every((i) => {
+      const e = TR.makeTrack(i, true, 99);
+      return e.goldStars === e.target;
+    }),
+    "endless sectors too",
+  );
+  const finishWith = (stars) => {
+    const g = clearCourse(0);
+    g.stars = stars;
+    g.time = 0.5 * g.track.time; // plenty left
+    const charges = g.charges;
+    g.finish();
+    return { ...g.reward, gained: g.charges - charges, mode: g.mode };
+  };
+  const justMet = finishWith(t.target),
+    nearly = finishWith(t.goldStars - 1),
+    gold = finishWith(t.goldStars),
+    short = finishWith(t.target - 1);
+  check(
+    justMet.medal === "SILVER" && nearly.medal === "SILVER",
+    "the target met with time in hand, but under 75% of the stars, is silver",
+  );
+  check(gold.medal === "GOLD", "75% of the stars with time in hand is gold");
+  check(
+    justMet.earned === 1 &&
+      justMet.gained === 1 &&
+      justMet.mode === "service" &&
+      justMet.lines.some((l) => l.key === "target") &&
+      short.earned === 0 &&
+      !short.lines.some((l) => l.key === "target"),
+    "completion, the shockwave and the target's credits still go by the target",
+  );
+  const E = TR.TUNING.economy;
+  check(
+    gold.credits - justMet.credits === (t.goldStars - t.target) * E.perRowStar,
+    "credits are as before: gold pays nothing of its own",
+  );
+  // The scripted player still takes gold there in every vehicle.
+  for (let ship = 0; ship < TR.SHIPS.length; ship++) {
+    const r = runBot(TR, 0, lineBot, ship);
+    check(
+      r.medal === "GOLD" && r.stars >= t.goldStars,
+      `${TR.SHIPS[ship].name}: the scripted player earns gold on course 1 (${r.stars} stars)`,
+    );
+  }
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
