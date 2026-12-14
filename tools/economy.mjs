@@ -1,9 +1,12 @@
-// Prints what lineBot earns on each course against what upgrades cost.
+// Prints what lineBot earns on each course against what upgrades cost, and
+// then whole campaigns in which it spends what it earns on upgrades and
+// carries them forward, one campaign per vehicle and build.
 // Rerun after changing TUNING.economy, the upgrade costs, the courses or the
 // time limits:  node tools/economy.mjs
+//   node tools/economy.mjs --vehicle=VIPER   campaigns for one vehicle only
 import fs from "node:fs";
 import vm from "node:vm";
-import { lineBot, runBot } from "../tests/bots.mjs";
+import { lineBot, runBot, runCampaign, BUILDS } from "../tests/bots.mjs";
 
 const root = new URL("../", import.meta.url);
 const context = vm.createContext({ console });
@@ -74,3 +77,51 @@ console.log(
 console.log(
   `  average course pay / average price       ${(bare / runs.length / mean).toFixed(2)} without target, ${(perCourse / mean).toFixed(2)} with`,
 );
+
+// Campaigns with upgrades carried forward.
+const only = (process.argv.find((a) => a.startsWith("--vehicle=")) || "").slice(
+  10,
+);
+const keys = TR.UPGRADES.map((u) => u.key);
+console.log(
+  "\n\ncampaigns: lineBot spends what it earns and keeps its upgrades\n",
+);
+console.log(
+  "builds (the order upgrades are bought in, each to level 3 first):",
+);
+for (const [name, order] of Object.entries(BUILDS))
+  console.log(
+    `  ${name.padEnd(9)} ${order ? order.map((k) => TR.UPGRADES.find((u) => u.key === k).name).join(", ") : "whichever is lowest, the cheapest of equals"}`,
+  );
+console.log(
+  `levels column: ${TR.UPGRADES.map((u) => u.name).join(" ")}, as the course was flown`,
+);
+TR.SHIPS.forEach((vehicle, ship) => {
+  if (only && only.toUpperCase() !== vehicle.name) return;
+  for (const build of Object.keys(BUILDS)) {
+    const rows = runCampaign(TR, lineBot, ship, build);
+    console.log(`\n${vehicle.name}, ${build} build`);
+    console.log(
+      "course  time left  stars/target  hits  medal   credits   bank  levels     bought after",
+    );
+    for (const r of rows)
+      console.log(
+        pad(r.course, 6) +
+          pad(r.finished ? r.timeLeft.toFixed(1) + " s" : "OUT", 11) +
+          pad(`${r.stars}/${r.target}`, 14) +
+          pad(r.hits, 6) +
+          "  " +
+          (r.medal || "-").padEnd(8) +
+          pad(r.credits, 7) +
+          pad(r.bank, 7) +
+          "  " +
+          keys.map((k) => r.level[k]).join(" ") +
+          "  " +
+          (r.bought.join(", ") || "-"),
+      );
+    const sum = (f) => rows.reduce((a, r) => a + f(r), 0);
+    console.log(
+      `  total: ${sum((r) => r.credits)} credits, ${sum((r) => r.hits)} hits, ${rows.filter((r) => r.finished).length} of ${rows.length} courses finished, ${sum((r) => r.bought.length)} upgrades bought`,
+    );
+  }
+});

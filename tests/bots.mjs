@@ -305,3 +305,89 @@ export function pairTable(pairs, left = "lineBot", right = "sloppyBot") {
     lines.push(`${course.padEnd(7)} ${cell(a)} | ${cell(b)}`);
   return lines.join("\n");
 }
+
+// A whole campaign with upgrades carried forward, for reports.
+// A build is the order a player of that bent buys upgrades in. After each
+// course the bot buys the next upgrade on its list (each one up to its top
+// level before the next) and keeps buying while it can pay; it never skips
+// ahead, so it saves when the next one costs too much. "balanced" has no
+// list: it buys whichever upgrade is at the lowest level, the cheapest of
+// equals.
+export const BUILDS = {
+  speed: ["engine", "boost", "steering", "armor", "laser"],
+  handling: ["steering", "engine", "boost", "armor", "laser"],
+  combat: ["laser", "armor", "engine", "steering", "boost"],
+  balanced: null,
+};
+export function runCampaign(TR, bot, ship = 0, build = "balanced") {
+  const game = new TR.Game();
+  game.shipIndex = ship;
+  game.newRun(false);
+  const top = 3;
+  const wanted = () => {
+    const open = TR.UPGRADES.map((u, i) => i).filter(
+      (i) => game.up[TR.UPGRADES[i].key] < top,
+    );
+    if (!open.length) return -1;
+    const order = BUILDS[build];
+    if (order)
+      return open.find(
+        (i) => TR.UPGRADES[i].key === order.find((k) => game.up[k] < top),
+      );
+    return open.reduce((a, i) => {
+      const la = game.up[TR.UPGRADES[a].key],
+        li = game.up[TR.UPGRADES[i].key];
+      return li < la || (li === la && game.cost(i) < game.cost(a)) ? i : a;
+    });
+  };
+  const rows = [];
+  for (let course = 0; course < TR.courses.length; course++) {
+    game.index = course;
+    game.loadTrack();
+    game.mode = "play";
+    // A bot that keeps its own state (sloppyBot) is made afresh per course.
+    const play = bot.length === 0 ? bot() : bot;
+    const limit = game.track.time,
+      level = { ...game.up };
+    let hits = 0;
+    for (
+      let i = 0;
+      game.mode === "play" && i < Math.ceil((limit + 60) / TR.STEP);
+      i++
+    ) {
+      const { control, fire } = play(game);
+      game.update(TR.STEP, control, fire);
+      for (const e of game.events) if (e.type === "hit") hits++;
+      game.events.length = 0;
+    }
+    const finished = game.mode === "service";
+    const row = {
+      course: String(course + 1),
+      finished,
+      limit,
+      timeLeft: game.time,
+      stars: game.stars,
+      target: game.track.target,
+      starTotal: game.track.starTotal,
+      hits,
+      kills: game.kills,
+      credits: finished ? game.reward.credits : 0,
+      medal: finished ? game.reward.medal : null,
+      level, // upgrade levels the course was flown with
+      bought: [],
+    };
+    if (finished) {
+      game.openShop();
+      for (let i = wanted(); i >= 0 && game.buy(i); i = wanted()) {
+        row.bought.push(
+          `${TR.UPGRADES[i].name} ${game.up[TR.UPGRADES[i].key]}`,
+        );
+        game.install = null; // no need to watch it being fitted
+      }
+    }
+    row.bank = game.credits;
+    rows.push(row);
+    game.events.length = 0;
+  }
+  return rows;
+}

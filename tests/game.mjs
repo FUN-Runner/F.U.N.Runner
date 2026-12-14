@@ -7,6 +7,8 @@ import {
   sloppyBot,
   SLOPPY,
   runBot,
+  runCampaign,
+  BUILDS,
   botTable,
   pairTable,
 } from "./bots.mjs";
@@ -1799,6 +1801,56 @@ for (const [ship, up, label] of [
   check(
     JSON.stringify(once) === JSON.stringify(again),
     "a sloppyBot run repeats exactly",
+  );
+}
+// 14. The campaign runner behind tools/economy.mjs: upgrades and credits
+// carry forward. These check its bookkeeping, not how the campaigns go.
+{
+  check(
+    ["speed", "handling", "combat", "balanced"].every((b) => b in BUILDS),
+    "builds: speed, handling, combat and balanced",
+  );
+  const rows = runCampaign(TR, lineBot, 0, "speed");
+  const plain = runBot(TR, 0, lineBot, 0);
+  check(
+    rows.length === TR.courses.length &&
+      rows[0].timeLeft === plain.timeLeft &&
+      rows[0].stars === plain.stars &&
+      rows[0].credits === plain.credits,
+    "a campaign's first course is the plain run of course 1",
+  );
+  const price = (key, level) => {
+    const u = TR.UPGRADES.find((u) => u.key === key);
+    return Math.round(u.cost * (1 + level * TR.TUNING.economy.costStep));
+  };
+  let bank = 0,
+    level = TR.freshUp(),
+    sound = true;
+  for (const r of rows) {
+    // It was flown with what had been bought so far ...
+    if (JSON.stringify(r.level) !== JSON.stringify(level)) sound = false;
+    bank += r.credits;
+    // ... and then bought down the speed list, in order, while it could pay.
+    for (const item of r.bought) {
+      const name = item.replace(/ \d$/, "");
+      const key = TR.UPGRADES.find((u) => u.name === name).key;
+      if (key !== BUILDS.speed.find((k) => level[k] < 3)) sound = false;
+      bank -= price(key, level[key]);
+      level[key]++;
+    }
+    const next = BUILDS.speed.find((k) => level[k] < 3);
+    if (bank !== r.bank || bank < 0 || bank >= price(next, level[next]))
+      sound = false;
+  }
+  check(
+    sound && rows[1].level.engine === 1,
+    "levels and credits carry from course to course, bought in the build's order",
+  );
+  const fast = runCampaign(TR, lineBot, 0, "speed")[1],
+    slow = runBot(TR, 1, lineBot, 0);
+  check(
+    fast.timeLeft > slow.timeLeft,
+    `the upgrade is really fitted: course 2 with ENGINE 1 leaves ${fast.timeLeft.toFixed(1)} s against ${slow.timeLeft.toFixed(1)} s`,
   );
 }
 // ---- The credit tally before the shop ----
