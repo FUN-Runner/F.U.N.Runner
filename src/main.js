@@ -3,7 +3,8 @@
     game = new TR.Game(),
     renderer = new TR.Renderer(cv),
     audio = new TR.Audio(),
-    held = new Set();
+    held = new Set(),
+    steer = new TR.Steer();
   let pointer = 320,
     activePointer = false;
   const keyControl = () =>
@@ -60,6 +61,8 @@
     }
     if (k === "ArrowUp" || k === "KeyW") game.move(-1);
     else if (k === "ArrowDown" || k === "KeyS") game.move(1);
+    else if (k === "ArrowLeft" || k === "KeyA") game.adjust(-1);
+    else if (k === "ArrowRight" || k === "KeyD") game.adjust(1);
     else if (k === "Enter" || k === "Space") game.action();
   });
   addEventListener("keyup", (e) => held.delete(e.code));
@@ -112,6 +115,12 @@
   // with the deadzone removed; buttons act on the frame they go down.
   const PAD = TR.TUNING.input;
   const pad = { steer: 0, fire: false, was: {}, connected: false };
+  // Every button counted as held, so that none "goes down" until released.
+  const ALL_HELD = Object.fromEntries(
+    ["confirm", "back", "shock", "pause", "up", "down", "left", "right"].map(
+      (k) => [k, true],
+    ),
+  );
   const pauseOrBack = () => {
     if (["play", "countdown", "paused"].includes(game.mode)) game.pause();
     else if (["garage", "options", "map"].includes(game.mode)) game.back();
@@ -120,8 +129,15 @@
   function pollPad() {
     pad.steer = 0;
     pad.fire = false;
-    const list = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = Array.from(list || []).find((g) => g && g.connected);
+    // While the window is not in front the pad is not read at all: it may
+    // be steering some other program. A button still down when the window
+    // comes back does nothing until it is let go.
+    if (!document.hasFocus()) {
+      pad.connected = false;
+      pad.was = ALL_HELD;
+      return;
+    }
+    const gp = TR.firstPad(navigator);
     pad.connected = !!gp;
     if (!gp) {
       pad.was = {};
@@ -145,7 +161,7 @@
     if (Object.values(now).some(Boolean)) audio.init();
     if (hit("pause")) pauseOrBack();
     else if (game.mode === "play") {
-      pad.steer = down(14) ? -1 : down(15) ? 1 : TR.deadzone(x, PAD.deadzone);
+      pad.steer = down(14) ? -1 : down(15) ? 1 : TR.deadzone(x, game.deadzone);
       pad.fire = now.confirm || down(PAD.buttons.fireAlt);
       if (hit("shock")) game.shock();
     } else if (game.mode === "garage") {
@@ -156,6 +172,8 @@
     } else if (game.mode !== "countdown") {
       if (hit("up")) game.move(-1);
       else if (hit("down")) game.move(1);
+      else if (hit("left")) game.adjust(-1);
+      else if (hit("right")) game.adjust(1);
       else if (hit("confirm")) game.action();
       else if (hit("back")) pauseOrBack();
     }
@@ -169,11 +187,14 @@
     acc += dt;
     pollPad();
     // Steering is one float in -1..1: keys give the ends, the mouse and the
-    // stick anything between.
-    let control = keyControl();
-    if (game.mouse && !control)
-      control = TR.clamp((pointer - 320) / 110, -1, 1);
-    if (!control) control = pad.steer;
+    // stick anything between. Whichever of them moved last steers.
+    steer.report("keys", keyControl());
+    if (game.mouse)
+      steer.report("mouse", TR.clamp((pointer - 320) / 110, -1, 1));
+    else steer.drop("mouse");
+    if (pad.connected) steer.report("pad", pad.steer);
+    else steer.drop("pad");
+    const control = steer.control;
     while (acc >= TR.STEP) {
       game.update(
         TR.STEP,
@@ -191,6 +212,7 @@
     game,
     renderer,
     pad,
+    steer,
     step(n, control = 0, fire = false) {
       for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire);
       renderer.render(game);

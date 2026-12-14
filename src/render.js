@@ -333,10 +333,11 @@
       this.line(96, 72, 530, 72, "#cf9f60", 3);
       this.text(title, 320, 96, "#f4cd7c", 3, "center");
       this.text(sub, 320, 133, "#c2d2d1", 1, "center");
-      // Five items fit by starting higher and sitting closer together.
-      const top = items.length > 4 ? 150 : 175,
-        gap = items.length > 4 ? 38 : 43,
-        tall = items.length > 4 ? 32 : 36;
+      // Five or six items fit by starting higher and sitting closer together.
+      const many = Math.max(0, Math.min(2, items.length - 4));
+      const top = [175, 150, 146][many],
+        gap = [43, 38, 32][many],
+        tall = [36, 32, 28][many];
       items.forEach((s, i) =>
         this.btn(
           s.label,
@@ -1396,6 +1397,10 @@
           {
             label: "REDUCED MOTION " + (game.calm ? "ON" : "OFF"),
             action: () => game.toggle("calm"),
+          },
+          {
+            label: "STICK DEADZONE < " + game.deadzone.toFixed(2) + " >",
+            action: () => game.action(4),
           },
           { label: "BACK", action: () => game.back() },
         ]);

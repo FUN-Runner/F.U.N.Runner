@@ -119,7 +119,67 @@ def main():
         page.evaluate("window.fakePad.buttons[9].pressed = true")
         page.wait_for_timeout(80)
         assert mode() == "play"
-        page.evaluate("window.fakePad.connected = false")
+        # Whichever device moved last steers: the stick, then a key, then
+        # the stick again once it moves.
+        page.evaluate("window.fakePad.axes[0] = 0.8")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.steer.device") == "pad"
+        assert page.evaluate("__tr.steer.control") > 0.7
+        page.keyboard.down("ArrowLeft")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.steer.control") == -1
+        page.evaluate("window.fakePad.axes[0] = 0.6")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.steer.device") == "pad"
+        assert 0 < page.evaluate("__tr.steer.control") < 0.7
+        page.keyboard.up("ArrowLeft")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.steer.control") == 0
+
+        # While the window is not in front the pad is ignored: no steering,
+        # and Start does not pause. A button still held when the window
+        # comes back does nothing until it is let go and pressed again.
+        page.evaluate(
+            """() => {
+              document.hasFocus = () => false;
+              window.fakePad.axes[0] = 0.9;
+              window.fakePad.buttons[9].pressed = true;
+            }"""
+        )
+        page.wait_for_timeout(80)
+        assert mode() == "play"
+        assert page.evaluate("__tr.pad.steer") == 0
+        assert page.evaluate("__tr.steer.control") == 0
+        page.evaluate("() => { delete document.hasFocus; }")
+        page.wait_for_timeout(80)
+        assert mode() == "play"
+        assert page.evaluate("__tr.pad.steer") > 0.8
+        page.evaluate("window.fakePad.buttons[9].pressed = false")
+        page.wait_for_timeout(80)
+        page.evaluate("window.fakePad.buttons[9].pressed = true")
+        page.wait_for_timeout(80)
+        assert mode() == "paused"
+        page.evaluate("window.fakePad.buttons[9].pressed = false")
+        page.wait_for_timeout(80)
+        page.evaluate("window.fakePad.buttons[9].pressed = true")
+        page.wait_for_timeout(80)
+        assert mode() == "play"
+        page.evaluate("window.fakePad.buttons[9].pressed = false")
+        page.evaluate("window.fakePad.axes[0] = 0")
+
+        # A gamepad read that throws does not stop the game.
+        page.evaluate(
+            """() => {
+              navigator.getGamepads = () => { throw new Error("blocked"); };
+              window.zBefore = __tr.game.p.z;
+            }"""
+        )
+        page.wait_for_timeout(200)
+        assert page.evaluate("__tr.game.p.z > window.zBefore")
+        assert page.evaluate("__tr.pad.connected") is False
+        assert mode() == "play"
+        assert errors == [], errors
+        page.evaluate("() => { navigator.getGamepads = () => []; }")
 
         # Force the finish and let the service stop begin.
         page.evaluate("__tr.game.p.z=__tr.game.track.len-2")

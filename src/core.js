@@ -182,6 +182,13 @@ const TR = (() => {
     // standard gamepad layout.
     input: {
       deadzone: 0.12, // share of stick travel ignored round the centre
+      // The deadzone is a saved option: it runs from Min to Max in Steps.
+      deadzoneMin: 0.05,
+      deadzoneMax: 0.25,
+      deadzoneStep: 0.01,
+      // Keys, mouse and stick can all steer; the one that moved last does.
+      // A device has moved when its steering has changed by more than this.
+      moveThreshold: 0.02,
       menuThreshold: 0.5, // stick deflection that counts as a menu press
       buttons: {
         fire: 0, // also confirms in menus
@@ -517,6 +524,40 @@ const TR = (() => {
     if (!(size > zone)) return 0;
     return Math.sign(x) * Math.min(1, (size - zone) / (1 - zone));
   };
+  // The first connected gamepad, or null. Some browsers throw here (a page
+  // without permission, a sandboxed frame); that must not stop the game.
+  const firstPad = (nav) => {
+    try {
+      const list = nav && nav.getGamepads ? nav.getGamepads() : [];
+      return Array.from(list || []).find((g) => g && g.connected) || null;
+    } catch {
+      return null;
+    }
+  };
+  // Which device steers. Each reports its own steering (-1 to 1) every frame,
+  // and the one that moved last is the one that counts.
+  class Steer {
+    constructor() {
+      this.device = "keys";
+      this.value = { keys: 0, mouse: 0, pad: 0 };
+      this.mark = { keys: 0, mouse: 0, pad: 0 }; // value when it last moved
+    }
+    report(device, v) {
+      this.value[device] = v;
+      if (Math.abs(v - this.mark[device]) > TUNING.input.moveThreshold) {
+        this.mark[device] = v;
+        this.device = device;
+      }
+    }
+    // A device that is switched off or gone steers nothing.
+    drop(device) {
+      this.value[device] = this.mark[device] = 0;
+      if (this.device === device) this.device = "keys";
+    }
+    get control() {
+      return this.value[this.device];
+    }
+  }
   const safeWrite = (key, val) => {
     try {
       localStorage.setItem(key, JSON.stringify(val));
@@ -540,6 +581,8 @@ const TR = (() => {
     THEMES,
     TUNING,
     deadzone,
+    firstPad,
+    Steer,
     freshUp,
     stats,
     safeRead,

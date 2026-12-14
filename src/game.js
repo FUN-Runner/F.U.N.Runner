@@ -35,6 +35,13 @@
       this.mouse = TR.safeRead("tr2-mouse", false);
       // Reduced motion: no zoom changes, no shake, no speed lines.
       this.calm = TR.safeRead("tr2-calm", false);
+      // The stick's deadzone, kept inside its allowed range.
+      this.deadzone = TR.clamp(
+        Number(TR.safeRead("tr2-deadzone", T.input.deadzone)) ||
+          T.input.deadzone,
+        T.input.deadzoneMin,
+        T.input.deadzoneMax,
+      );
       this.time = 0;
       this.events = [];
       this.fx = [];
@@ -253,6 +260,7 @@
         else this.buy(i);
       } else if (this.mode === "options") {
         if (i < 4) this.toggle(["sound", "voice", "mouse", "calm"][i]);
+        else if (i === 4) this.adjust(1, true);
         else this.back();
       } else if (this.mode === "paused") {
         if (i === 0) this.resume();
@@ -282,6 +290,21 @@
       this[k] = !this[k];
       TR.safeWrite("tr2-" + k, this[k]);
     }
+    // Left and right on the options screen change the stick deadzone by one
+    // step and stop at the ends; pressing the item steps up and wraps round.
+    adjust(d, wrap = false) {
+      if (this.mode !== "options" || (!wrap && this.selection !== 4)) return;
+      const I = T.input;
+      let steps = Math.round((this.deadzone - I.deadzoneMin) / I.deadzoneStep);
+      const last = Math.round((I.deadzoneMax - I.deadzoneMin) / I.deadzoneStep);
+      steps += d;
+      if (wrap && steps > last) steps = 0;
+      steps = TR.clamp(steps, 0, last);
+      this.deadzone =
+        Math.round((I.deadzoneMin + steps * I.deadzoneStep) * 1000) / 1000;
+      TR.safeWrite("tr2-deadzone", this.deadzone);
+      this.emit("select");
+    }
     back() {
       this.mode = "menu";
       this.selection = 0;
@@ -304,7 +327,7 @@
     move(d) {
       const n = {
         menu: 4,
-        options: 5,
+        options: 6,
         service: 6,
         paused: 3,
         retry: 1,

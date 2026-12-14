@@ -8,12 +8,14 @@ An original, dependency-free browser game inspired by the 1989 polygon arcade ra
 Open `index.html` in a desktop browser, or serve this directory with `python -m http.server 8000` and open `http://localhost:8000`. No external assets or packages are required. The standalone HTML contains the entire game.
 
 - Arrow keys or A/D: steer. Forward acceleration is automatic.
-- Gamepad: left stick or d-pad steers (the stick is analog), A fires and confirms, X fires a shockwave, B goes back, Start pauses.
+- Gamepad: left stick or d-pad steers (the stick is analog), A fires and confirms, X fires a shockwave, B goes back, Start pauses. The pad is ignored while the window is not in front.
 - Space or Z / left mouse button: fire.
 - X or Shift / right mouse button: use a shockwave.
 - Enter / arrow keys or click: menus and service selections.
 - P or Esc: pause/resume; M: mute.
 - Optional mouse steering in Options. Move pointer left/right of screen center.
+- Keys, mouse and stick can all be used in one run: whichever moved last steers.
+- Options also holds the stick deadzone, 0.05 to 0.25 (left and right change it; it is saved).
 
 Choose Vector, Viper or Bulwark before starting. Collect stars, hit hyperspeed plates, use ramps and shockwaves, reach the finish before time expires. Star targets award an extra shockwave; missing a target does not fail a completed course. After the finish a credit tally shows what the run paid, line by line (Fire or Enter skips it, and again opens the shop). Credits buy three levels of each of five upgrades. The vehicle pulls onto a trackside service platform after finishing; the camera elevates, the side panel slides in, and the vehicle mesh shows animated parts being fitted. Upgrades remain attached during future runs; hull is restored for the next course. High score, vehicle and options are saved locally when browser storage is available.
 
@@ -51,7 +53,7 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 ## Speed feel and input
 - Speed reads faster without being faster: the view widens as the craft speeds up (clearly so in a boost), dashes and rings fixed to the track stream past, speed lines gather at the edge of the view, and the exhaust lengthens. Obstacles are drawn no smaller than before at cruise and at full boost; a test checks it.
 - Options has a Reduced motion switch, saved with the others: fixed zoom, no shake, no speed lines.
-- Steering is a float from -1 to 1 throughout. Keys give the ends; a gamepad stick gives anything between, with a deadzone of 0.12 (`TUNING.input`).
+- Steering is a float from -1 to 1 throughout. Keys give the ends; a gamepad stick gives anything between, with a deadzone of 0.12 unless changed in Options (`TUNING.input`). The device that moved last steers; a change under `moveThreshold` does not count as moving.
 - While a boost chain is live the HUD shows the chain count, the next pad's score and the boost left.
 - `node tools/vehicles.mjs` prints how the vehicles differ (climb, fall-back, road, speed, boost, crash recovery) and flags handling measures where two are within 15%. Any tunnel or road tuning number can be tried without saving, for example `--handlingPower=0.6`.
 

@@ -1206,6 +1206,109 @@ for (const [ship, up, label] of [
   }
   Object.assign(S, kept);
 }
+// 6. Gamepad: a failing read is survived, the device that moved last
+// steers, and the stick deadzone is a saved option.
+{
+  const I = TR.TUNING.input;
+  const padOf = (connected) => ({ connected, axes: [0, 0], buttons: [] });
+  const live = padOf(true);
+  check(
+    TR.firstPad({
+      getGamepads: () => {
+        throw new Error("blocked");
+      },
+    }) === null &&
+      TR.firstPad({}) === null &&
+      TR.firstPad({ getGamepads: () => null }) === null,
+    "a gamepad read that throws or gives nothing is no gamepad",
+  );
+  check(
+    TR.firstPad({ getGamepads: () => [null, padOf(false), live] }) === live,
+    "the first connected gamepad is used",
+  );
+  // Whichever device moved last steers.
+  const s = new TR.Steer();
+  const frame = (keys, mouse, pad) => {
+    s.report("keys", keys);
+    s.report("mouse", mouse);
+    s.report("pad", pad);
+    return s.control;
+  };
+  check(frame(0, 0, 0) === 0, "nothing moved: no steering");
+  check(frame(0, 0.6, 0) === 0.6, "the mouse moves: the mouse steers");
+  check(
+    frame(0, 0.6, -0.4) === -0.4,
+    "then the stick moves: the stick steers, though the mouse is off centre",
+  );
+  check(frame(0, 0.6, -0.4) === -0.4, "and keeps steering while held there");
+  check(frame(1, 0.6, -0.4) === 1, "then a key goes down: the keys steer");
+  check(
+    frame(1, 0.6, -0.4 + I.moveThreshold / 2) === 1,
+    `a change under ${I.moveThreshold} is not a move`,
+  );
+  check(
+    frame(1, 0.1, -0.39) === 0.1,
+    "the mouse moves again: the mouse steers",
+  );
+  s.drop("mouse");
+  check(
+    s.control === 1 && s.device === "keys",
+    "a device that is switched off hands back to the keys",
+  );
+  // The deadzone option.
+  delete stored["tr2-deadzone"];
+  const g = new TR.Game();
+  check(g.deadzone === I.deadzone, "the deadzone starts at the default");
+  g.mode = "options";
+  g.selection = 4;
+  g.adjust(1);
+  check(
+    Math.abs(g.deadzone - (I.deadzone + I.deadzoneStep)) < 1e-9 &&
+      new TR.Game().deadzone === g.deadzone,
+    "right raises it one step, and it is saved",
+  );
+  for (let i = 0; i < 40; i++) g.adjust(1);
+  check(g.deadzone === I.deadzoneMax, `it stops at ${I.deadzoneMax}`);
+  g.action(4);
+  check(g.deadzone === I.deadzoneMin, "pressing the item wraps round");
+  g.adjust(-1);
+  check(g.deadzone === I.deadzoneMin, `it stops at ${I.deadzoneMin}`);
+  g.selection = 0;
+  g.adjust(1);
+  check(g.deadzone === I.deadzoneMin, "left and right only act on that item");
+  for (const [saved, want] of [
+    [0.9, I.deadzoneMax],
+    [0, I.deadzone],
+    ["junk", I.deadzone],
+    [0.01, I.deadzoneMin],
+  ]) {
+    stored["tr2-deadzone"] = JSON.stringify(saved);
+    check(
+      new TR.Game().deadzone === want,
+      `a saved deadzone of ${saved} loads as ${want}`,
+    );
+  }
+  delete stored["tr2-deadzone"];
+  // The options screen has six items, all inside its panel.
+  const o = new TR.Game();
+  o.mode = "options";
+  o.move(-1);
+  check(o.selection === 5, "the options screen has six items");
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  renderer.render(o);
+  const buttons = renderer.buttons;
+  check(
+    buttons.length === 6 &&
+      buttons.every((b, i) => b.y >= 140 && b.y + b.h <= 334) &&
+      buttons.every((b, i) => !i || b.y >= buttons[i - 1].y + buttons[i - 1].h),
+    "its six buttons fit the panel without touching",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
