@@ -15,7 +15,7 @@ Ordered with the biggest gameplay difference first. "Original" claims are source
 | 9 | Routes fork and rejoin on several levels. | A single path only. | `src/tracks.js`, `src/render.js` |  |
 | 10 | Construction stretches slow you; open roofs, ramps and warning signs mark them. | No construction section type. | `src/tracks.js`, `src/render.js` |  |
 | 11 | Narrow tunnels are a distinct section type. | One tunnel radius; only the flats vary in width. | `src/core.js`, `src/tracks.js` |  |
-| 12 | Vehicles move along the track, some armoured and indestructible, and flying attackers appear to shoot. | Static blocks and barrier gates, drones that only bob, and no enemy fire. | `src/tracks.js`, `src/game.js` |  |
+| 12 | Vehicles move along the track, some armoured and indestructible, and flying attackers appear to shoot. | Static blocks and barrier gates, drones that only bob, and no enemy fire. | `src/tracks.js`, `src/game.js` | 54cc5f5 |
 | 13 | Boost pads chain for rising points (200, 400, 600 and up), and the craft turns wireframe. | Flat 100 points; no chain and no wireframe (boosted ramming already works). | `src/game.js`, `src/render.js` | a044930 (chain scoring; wireframe still open) |
 | 14 | Counted shields: pieces fall off, survivors pay a doubling bonus. | Hull bar; at zero you lose 3 s and get 35% back. | `src/game.js` |  |
 | 15 | One craft. After level 1 it is fitted with fins and gun automatically; later stops only repair and tally. | Three vehicles, credits and a five-item upgrade shop. | `src/core.js`, `src/game.js`, `src/render.js` |  |
