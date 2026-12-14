@@ -1008,6 +1008,59 @@
             );
           break;
         }
+        case "flyer": {
+          // A dart with swept wings, hovering; a dot on the road shows where.
+          const up = this.project(z, o.x, o.y - o.height);
+          if (!up) return;
+          const [fx, fy, fk] = up,
+            r = 26 * fk;
+          this.poly(
+            [x - r * 0.9, y, x, y - r * 0.25, x + r * 0.9, y, x, y + r * 0.25],
+            "#3c3540",
+          );
+          this.poly(
+            [
+              fx - r * 2.2,
+              fy + r * 0.5,
+              fx - r * 0.5,
+              fy - r * 0.2,
+              fx,
+              fy - r * 0.8,
+              fx + r * 0.5,
+              fy - r * 0.2,
+              fx + r * 2.2,
+              fy + r * 0.5,
+              fx,
+              fy + r * 0.35,
+            ],
+            "#e9e2cf",
+          );
+          this.poly(
+            [
+              fx - r * 0.5,
+              fy,
+              fx,
+              fy - r * 0.6,
+              fx + r * 0.5,
+              fy,
+              fx,
+              fy + r * 0.3,
+            ],
+            "#c8452f",
+          );
+          this.rect(fx - r * 0.15, fy - r * 0.1, r * 0.3, r * 0.22, "#ffe07a");
+          break;
+        }
+        case "shot": {
+          // A bolt that drops from the flyer to the road in its first moments.
+          const fall = Math.max(0, 1 - (game.clock - o.born) / 0.35),
+            a = this.project(z, o.x, o.y - o.drop * fall),
+            b = this.project(z + 260, o.x, o.y - o.drop * fall);
+          if (!a || !b) return;
+          this.line(b[0], b[1], a[0], a[1], "#ff9d39", Math.max(3, 9 * a[2]));
+          this.line(b[0], b[1], a[0], a[1], "#fff3a8", Math.max(1, 4 * a[2]));
+          break;
+        }
         case "drone": {
           const r = 17 * k;
           this.poly(

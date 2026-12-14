@@ -257,6 +257,41 @@ const TR = (() => {
       // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
       padScore: 200,
     },
+    // Traffic: drones and armoured vehicles drive along the track, slower
+    // than cruise, so the craft overtakes them. Each starts once the craft
+    // is within `wake` units, and keeps to its lane or to the natural line.
+    // Speeds are shares of the craft's own cruise speed, so every vehicle
+    // overtakes traffic at the same places.
+    traffic: {
+      speedShare: 0.5, // drones
+      armoredSpeedShare: 0.4,
+      wake: 2400,
+      // A vehicle near the end of its stretch starts later, so that it is
+      // still caught there, but never later than this.
+      minWake: 500,
+    },
+    // Flying attackers: they hover over the road ahead, on flats only, and
+    // fire slow shots along the road at where the craft was. A shot costs
+    // hull and nothing else. Lasers bring a flyer down.
+    flyer: {
+      fromCourse: 3, // first campaign course with flyers (1-based)
+      fromSector: 2, // first endless sector with flyers (1-based)
+      everyNthFlat: 2, // one flyer on every Nth stretch of road ...
+      minFlat: 2000, // ... that is at least this long
+      lead: 600, // u into the stretch where the flyer waits
+      lane: 0.35, // left and right alternately
+      height: 70, // u above the road
+      engage: 950, // u ahead of the craft when it starts to move and fire
+      speedShare: 0.88, // of the craft's cruise: it runs ahead a little slower
+      firstShot: 0.5, // s after engaging
+      fireEvery: 1.2, // s between shots
+      shotSpeedShare: 0.25, // a shot drifts forward; the craft runs onto it
+      shotRadius: 26, // u; sideways distance at which a shot hits
+      shotDamage: 12, // hull
+      clearHeight: 30, // a craft jumping higher than this is missed
+      hp: 2,
+      score: 300,
+    },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a
     // medium crash. Lesser hits only dip the speed.
@@ -291,7 +326,7 @@ const TR = (() => {
       perSecond: 6, // per whole second left on the clock
       perStar: 4, // on courses with single stars
       perRowStar: 1, // on courses with star rows
-      perKill: 5,
+      perKill: 4,
       course: 150, // for finishing
       target: 200, // for meeting the star target
       costStep: 0.65, // each level of an upgrade costs this much more
@@ -740,16 +775,16 @@ const TR = (() => {
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [58, 64, 66, 67, 64, 65],
-      [45, 51, 54, 52, 51, 52],
-      [70, 76, 79, 79, 78, 79],
+      [58, 66, 68, 67, 66, 65],
+      [45, 51, 52, 53, 53, 51],
+      [70, 78, 80, 79, 78, 79],
     ],
     endless: [
-      [58, 64, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
-      [46, 51, 42, 42, 47, 46, 47, 46, 46, 46, 44, 43],
-      [71, 77, 63, 64, 70, 69, 70, 69, 69, 69, 66, 64],
+      [57, 63, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
+      [45, 50, 42, 42, 47, 46, 47, 46, 46, 46, 44, 44],
+      [69, 75, 63, 64, 70, 69, 72, 69, 69, 69, 66, 66],
     ],
-    pace: [0.716, 0.575, 0.86],
+    pace: [0.716, 0.576, 0.867],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
@@ -1027,7 +1062,13 @@ const TR = (() => {
             kind,
             at,
             lane,
-            { hp: 1, phase: i * 1.5, rad: 15, onLine: line },
+            {
+              hp: 1,
+              phase: i * 1.5,
+              rad: 15,
+              onLine: line,
+              move: TUNING.traffic.speedShare,
+            },
             line ? track.naturalAngle(at) : undefined,
           ),
         );
@@ -1095,29 +1136,122 @@ const TR = (() => {
           kind,
           z,
           lane,
-          { ...K.block, hp: kind === "armored" ? 99 : 2, onLine: line },
+          {
+            ...K.block,
+            hp: kind === "armored" ? 99 : 2,
+            onLine: line,
+            // Armoured vehicles drive; plain blocks are debris and stay put.
+            ...(kind === "armored"
+              ? { move: TUNING.traffic.armoredSpeedShare }
+              : {}),
+          },
           line ? track.naturalAngle(z) : undefined,
         );
       } else add(kind, z, lane);
     }
+    // Traffic keeps to its own stretch of tunnel or road. Each vehicle
+    // starts late enough that a craft at cruise catches it before the
+    // stretch ends, and it parks if it gets to the end first.
+    for (const o of track.objects) {
+      if (!o.move) continue;
+      const end = track.segAt(o.z).z1 - 150;
+      o.until = Math.max(o.z, end);
+      o.wake = clamp(
+        ((end - o.z) * (1 - o.move)) / o.move,
+        TUNING.traffic.minWake,
+        TUNING.traffic.wake,
+      );
+    }
+    // Flying attackers wait over some stretches of road.
+    const FL = TUNING.flyer;
+    if (endless ? index + 1 >= FL.fromSector : index + 1 >= FL.fromCourse) {
+      let roads = 0;
+      for (const seg of segs) {
+        if (seg.type !== "flat" || seg.l < FL.minFlat) continue;
+        if (seg.z0 < 1500 || seg.z1 > len - 1500) continue;
+        if (roads++ % FL.everyNthFlat) continue;
+        add(
+          "flyer",
+          seg.z0 + FL.lead,
+          (roads / FL.everyNthFlat) % 2 < 1 ? FL.lane : -FL.lane,
+          {
+            hp: FL.hp,
+            height: FL.height,
+            until: seg.z1 - 200,
+            cool: FL.firstShot,
+          },
+        );
+      }
+    }
+    // Put a moving obstacle on the track at its current z: on the natural
+    // line or its lane beside it in a tunnel, in its lane on the road.
+    track.place = (o) => {
+      const seg = track.segAt(o.z);
+      o.env = seg.type;
+      if (seg.type === "tube") {
+        o.a =
+          PI / 2 +
+          track.naturalAngle(o.z) -
+          (o.onLine ? 0 : o.lane * Q.laneOffset);
+        o.x = RS * Math.cos(o.a);
+        o.y = RS * Math.sin(o.a);
+      } else {
+        o.x = o.lane * (track.roadProfile(o.z).w - 16);
+        o.y = track.roadSurface(o.z, o.x) - (R - RS);
+      }
+    };
     // Pass 2: stars, placed last so that none leads into an obstacle.
     const inWay = (o, z) =>
       o.kind === "gate"
         ? Math.abs(o.z - z) < 450
         : z > o.z - 450 && z < o.z + (o.len || 0) + 250;
-    const tubeHazards = track.objects.filter(
-        (o) => o.env === "tube" && HAZARDS.includes(o.kind),
-      ),
-      roadHazards = track.objects.filter(
-        (o) => o.env === "flat" && HAZARDS.includes(o.kind),
-      );
+    // Where a moving obstacle is caught, in units past its start: by a
+    // boosted craft at the earliest, by one at cruise at the latest.
+    const caught = (o) => {
+      const gap = o.move * o.wake;
+      return [gap / (TUNING.boost.multiplier - o.move), gap / (1 - o.move)];
+    };
+    const obstacles = track.objects.filter((o) => HAZARDS.includes(o.kind));
+    // What could be in the way at z: each entry has the angle from the floor
+    // (tunnel) or the lane (road) it occupies there. A moving obstacle
+    // counts along the stretch where it is overtaken.
+    track.threatsAt = (z) => {
+      const tube = inTube(z),
+        out = [];
+      for (const o of obstacles) {
+        if (o.move) {
+          const [soonest, latest] = caught(o);
+          if (z < o.z + soonest - 450 || z > o.z + latest + (o.len || 0) + 250)
+            continue;
+          out.push(
+            tube
+              ? {
+                  kind: o.kind,
+                  theta:
+                    track.naturalAngle(z) -
+                    (o.onLine ? 0 : o.lane * Q.laneOffset),
+                }
+              : { kind: o.kind, lane: o.lane },
+          );
+        } else if ((o.env === "tube") === tube && inWay(o, z))
+          out.push(
+            tube
+              ? {
+                  kind: o.kind,
+                  theta: TR.angle(o.a, PI / 2),
+                  gapAngle: o.gapAngle,
+                }
+              : { kind: o.kind, lane: o.lane, gap: o.gap },
+          );
+      }
+      return out;
+    };
     // A tunnel star's angle from the floor, moved clear of obstacles and
     // into gate openings.
     const clearAngle = (z, theta) => {
-      for (const o of tubeHazards) {
-        if (!inWay(o, z)) continue;
-        const at = TR.angle(o.a, PI / 2),
-          off = TR.angle(PI / 2 + theta, o.a);
+      for (const o of track.threatsAt(z)) {
+        const at = o.theta,
+          off = TR.angle(theta, at);
         if (o.kind === "gate") {
           const room = o.gapAngle - 0.3;
           if (Math.abs(off) > room) theta = at + clamp(off, -room, room);
@@ -1135,8 +1269,7 @@ const TR = (() => {
     };
     // The same for a road star's lane.
     const clearLane = (z, lane) => {
-      for (const o of roadHazards) {
-        if (!inWay(o, z)) continue;
+      for (const o of track.threatsAt(z)) {
         if (o.kind === "gate") {
           const room = o.gap - 0.15;
           lane = clamp(lane, o.lane - room, o.lane + room);
@@ -1150,14 +1283,14 @@ const TR = (() => {
     };
     // Is this tunnel angle safe at z: outside every obstacle's reach and
     // inside every gate's opening?
-    const safeAngle = (z, theta) =>
-      tubeHazards.every((o) => {
-        if (!inWay(o, z)) return true;
-        const off = Math.abs(TR.angle(PI / 2 + theta, o.a));
+    track.safeAngle = (z, theta) =>
+      track.threatsAt(z).every((o) => {
+        const off = Math.abs(TR.angle(theta, o.theta));
         return o.kind === "gate"
           ? off <= o.gapAngle - 0.29
           : off >= K.starHazardRoom - 0.01;
       });
+    const safeAngle = track.safeAngle;
     const star = (z, lane) => {
       if (!inTube(z)) return add("star", z, clearLane(z, lane));
       // Where two hazards crowd a spot and no angle suits both, leave it empty.
@@ -1579,12 +1712,66 @@ const TR = (() => {
       p.crash = recovery;
       p.crashAccel = ((1 - share) * cruise) / recovery;
     }
+    // A flying attacker: once the craft is near it runs ahead over the road,
+    // swaying, and fires along the road at where the craft is. It leaves at
+    // the end of its stretch of road. Returns true when it is gone.
+    flyer(o, dt) {
+      const p = this.p,
+        t = this.track,
+        F = T.flyer;
+      if (!o.awake) {
+        if (o.z - p.z > F.engage) return false;
+        o.awake = true;
+      }
+      o.z += F.speedShare * this.stat.speed * dt;
+      if (o.z >= o.until || o.z < p.z - 100) {
+        o.dead = true;
+        return true;
+      }
+      o.x =
+        (o.lane + 0.2 * Math.sin(this.clock * 1.7 + o.until)) *
+        (t.roadProfile(o.z).w - 16);
+      o.y = t.roadSurface(o.z, o.x) - (R - RS);
+      o.cool -= dt;
+      if (o.cool <= 0 && !p.tube && o.z - p.z > 250) {
+        o.cool = F.fireEvery;
+        this.objects.push({
+          kind: "shot",
+          z: o.z,
+          x: p.sx,
+          y: t.roadSurface(o.z, p.sx) - (R - RS),
+          env: "flat",
+          drop: o.height, // it falls from the flyer to the road as it comes
+          born: this.clock,
+        });
+        this.emit("shot");
+      }
+      return false;
+    }
+    // A flyer's shot: it drifts along the road and the craft runs onto it.
+    shot(o, old, dt) {
+      const p = this.p,
+        F = T.flyer;
+      o.z += F.shotSpeedShare * this.stat.speed * dt;
+      if (o.z > p.z + 12) return;
+      if (
+        o.z > old - 40 &&
+        !p.tube &&
+        Math.abs(o.x - p.sx) < F.shotRadius &&
+        p.h < F.clearHeight
+      ) {
+        // A boost shrugs it off; otherwise it costs hull and nothing else.
+        if (p.boost <= 0) this.damage(o, F.shotDamage, 1);
+      }
+      o.dead = true;
+    }
     destroy(o, force = false) {
       if (o.dead) return;
       if (o.kind === "armored" && !force) return;
       o.dead = true;
-      this.score += o.kind === "drone" ? 250 : 100;
-      if (o.kind === "drone") this.kills++;
+      this.score +=
+        o.kind === "drone" ? 250 : o.kind === "flyer" ? T.flyer.score : 100;
+      if (o.kind === "drone" || o.kind === "flyer") this.kills++;
       this.burst(o.z, o.x || 0, o.y || 0, "#ff9d39", 18);
       this.emit("explode");
     }
@@ -2025,23 +2212,26 @@ const TR = (() => {
       if (shockStart > 0) {
         const front = p.z + (T.shock.duration - this.shockT) * T.shock.speed;
         for (const o of this.objects)
-          if (
-            !o.dead &&
-            o.z >= old - 30 &&
-            o.z < front &&
-            ["drone", "block", "armored"].includes(o.kind)
-          )
-            this.destroy(o, true);
+          if (!o.dead && o.z >= old - 30 && o.z < front) {
+            if (["drone", "block", "armored", "flyer"].includes(o.kind))
+              this.destroy(o, true);
+            else if (o.kind === "shot") o.dead = true;
+          }
       }
       for (const o of this.objects) {
         if (o.dead) continue;
-        if (o.kind === "drone" && o.z - p.z < 2200 && o.z > p.z - 200) {
-          o.x +=
-            (o.env === "flat" ? Math.cos(this.clock * 2 + o.phase) * 13 : 0) *
-            dt;
-          o.y +=
-            (o.env === "flat" ? Math.sin(this.clock * 2.3 + o.phase) * 8 : 0) *
-            dt;
+        if (o.move) {
+          // Traffic drives on once the craft is near, until it is passed.
+          if (!o.awake && o.z - p.z < o.wake) o.awake = true;
+          if (o.awake && o.z > p.z - 300 && o.z < o.until) {
+            o.z += o.move * s.speed * dt;
+            t.place(o);
+          }
+        } else if (o.kind === "flyer") {
+          if (this.flyer(o, dt)) continue;
+        } else if (o.kind === "shot") {
+          this.shot(o, old, dt);
+          continue;
         }
         if (o.z > p.z + 10 || o.z + (o.len || 0) < old - 10) {
           if (
@@ -2143,14 +2333,19 @@ const TR = (() => {
         for (const o of this.objects) {
           if (
             o.dead ||
-            !["drone", "block", "armored"].includes(o.kind) ||
+            !["drone", "block", "armored", "flyer"].includes(o.kind) ||
             o.z < old - 10 ||
             o.z > b.z + 10
           )
             continue;
+          // Lasers reach up to a flyer: only its sideways position counts.
           if (
-            Math.hypot(b.x - o.x, b.y - o.y) <
-            (o.kind === "drone" ? T.radius.bulletDrone : T.radius.bulletBlock)
+            o.kind === "flyer"
+              ? o.awake && Math.abs(b.x - o.x) < T.radius.bulletBlock
+              : Math.hypot(b.x - o.x, b.y - o.y) <
+                (o.kind === "drone"
+                  ? T.radius.bulletDrone
+                  : T.radius.bulletBlock)
           ) {
             b.t = 0;
             if (o.kind !== "armored") {
@@ -2378,6 +2573,9 @@ const TR = (() => {
         case "bolt":
           for (let i = 0; i < 4; i++)
             this.tone(260, 100, 0.07, 0.13, "square", i * 0.075);
+          break;
+        case "shot": // a flyer firing
+          this.tone(520, 180, 0.13, 0.07, "square");
           break;
         case "tick": // a tally line counting up
           this.tone(1250, 1250, 0.022, 0.045, "square");
@@ -3778,6 +3976,59 @@ const TR = (() => {
               o.kind === "armored" ? "#778799" : "#ad593d",
               "#5e4b55",
             );
+          break;
+        }
+        case "flyer": {
+          // A dart with swept wings, hovering; a dot on the road shows where.
+          const up = this.project(z, o.x, o.y - o.height);
+          if (!up) return;
+          const [fx, fy, fk] = up,
+            r = 26 * fk;
+          this.poly(
+            [x - r * 0.9, y, x, y - r * 0.25, x + r * 0.9, y, x, y + r * 0.25],
+            "#3c3540",
+          );
+          this.poly(
+            [
+              fx - r * 2.2,
+              fy + r * 0.5,
+              fx - r * 0.5,
+              fy - r * 0.2,
+              fx,
+              fy - r * 0.8,
+              fx + r * 0.5,
+              fy - r * 0.2,
+              fx + r * 2.2,
+              fy + r * 0.5,
+              fx,
+              fy + r * 0.35,
+            ],
+            "#e9e2cf",
+          );
+          this.poly(
+            [
+              fx - r * 0.5,
+              fy,
+              fx,
+              fy - r * 0.6,
+              fx + r * 0.5,
+              fy,
+              fx,
+              fy + r * 0.3,
+            ],
+            "#c8452f",
+          );
+          this.rect(fx - r * 0.15, fy - r * 0.1, r * 0.3, r * 0.22, "#ffe07a");
+          break;
+        }
+        case "shot": {
+          // A bolt that drops from the flyer to the road in its first moments.
+          const fall = Math.max(0, 1 - (game.clock - o.born) / 0.35),
+            a = this.project(z, o.x, o.y - o.drop * fall),
+            b = this.project(z + 260, o.x, o.y - o.drop * fall);
+          if (!a || !b) return;
+          this.line(b[0], b[1], a[0], a[1], "#ff9d39", Math.max(3, 9 * a[2]));
+          this.line(b[0], b[1], a[0], a[1], "#fff3a8", Math.max(1, 4 * a[2]));
           break;
         }
         case "drone": {

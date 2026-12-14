@@ -363,12 +363,66 @@
       p.crash = recovery;
       p.crashAccel = ((1 - share) * cruise) / recovery;
     }
+    // A flying attacker: once the craft is near it runs ahead over the road,
+    // swaying, and fires along the road at where the craft is. It leaves at
+    // the end of its stretch of road. Returns true when it is gone.
+    flyer(o, dt) {
+      const p = this.p,
+        t = this.track,
+        F = T.flyer;
+      if (!o.awake) {
+        if (o.z - p.z > F.engage) return false;
+        o.awake = true;
+      }
+      o.z += F.speedShare * this.stat.speed * dt;
+      if (o.z >= o.until || o.z < p.z - 100) {
+        o.dead = true;
+        return true;
+      }
+      o.x =
+        (o.lane + 0.2 * Math.sin(this.clock * 1.7 + o.until)) *
+        (t.roadProfile(o.z).w - 16);
+      o.y = t.roadSurface(o.z, o.x) - (R - RS);
+      o.cool -= dt;
+      if (o.cool <= 0 && !p.tube && o.z - p.z > 250) {
+        o.cool = F.fireEvery;
+        this.objects.push({
+          kind: "shot",
+          z: o.z,
+          x: p.sx,
+          y: t.roadSurface(o.z, p.sx) - (R - RS),
+          env: "flat",
+          drop: o.height, // it falls from the flyer to the road as it comes
+          born: this.clock,
+        });
+        this.emit("shot");
+      }
+      return false;
+    }
+    // A flyer's shot: it drifts along the road and the craft runs onto it.
+    shot(o, old, dt) {
+      const p = this.p,
+        F = T.flyer;
+      o.z += F.shotSpeedShare * this.stat.speed * dt;
+      if (o.z > p.z + 12) return;
+      if (
+        o.z > old - 40 &&
+        !p.tube &&
+        Math.abs(o.x - p.sx) < F.shotRadius &&
+        p.h < F.clearHeight
+      ) {
+        // A boost shrugs it off; otherwise it costs hull and nothing else.
+        if (p.boost <= 0) this.damage(o, F.shotDamage, 1);
+      }
+      o.dead = true;
+    }
     destroy(o, force = false) {
       if (o.dead) return;
       if (o.kind === "armored" && !force) return;
       o.dead = true;
-      this.score += o.kind === "drone" ? 250 : 100;
-      if (o.kind === "drone") this.kills++;
+      this.score +=
+        o.kind === "drone" ? 250 : o.kind === "flyer" ? T.flyer.score : 100;
+      if (o.kind === "drone" || o.kind === "flyer") this.kills++;
       this.burst(o.z, o.x || 0, o.y || 0, "#ff9d39", 18);
       this.emit("explode");
     }
@@ -809,23 +863,26 @@
       if (shockStart > 0) {
         const front = p.z + (T.shock.duration - this.shockT) * T.shock.speed;
         for (const o of this.objects)
-          if (
-            !o.dead &&
-            o.z >= old - 30 &&
-            o.z < front &&
-            ["drone", "block", "armored"].includes(o.kind)
-          )
-            this.destroy(o, true);
+          if (!o.dead && o.z >= old - 30 && o.z < front) {
+            if (["drone", "block", "armored", "flyer"].includes(o.kind))
+              this.destroy(o, true);
+            else if (o.kind === "shot") o.dead = true;
+          }
       }
       for (const o of this.objects) {
         if (o.dead) continue;
-        if (o.kind === "drone" && o.z - p.z < 2200 && o.z > p.z - 200) {
-          o.x +=
-            (o.env === "flat" ? Math.cos(this.clock * 2 + o.phase) * 13 : 0) *
-            dt;
-          o.y +=
-            (o.env === "flat" ? Math.sin(this.clock * 2.3 + o.phase) * 8 : 0) *
-            dt;
+        if (o.move) {
+          // Traffic drives on once the craft is near, until it is passed.
+          if (!o.awake && o.z - p.z < o.wake) o.awake = true;
+          if (o.awake && o.z > p.z - 300 && o.z < o.until) {
+            o.z += o.move * s.speed * dt;
+            t.place(o);
+          }
+        } else if (o.kind === "flyer") {
+          if (this.flyer(o, dt)) continue;
+        } else if (o.kind === "shot") {
+          this.shot(o, old, dt);
+          continue;
         }
         if (o.z > p.z + 10 || o.z + (o.len || 0) < old - 10) {
           if (
@@ -927,14 +984,19 @@
         for (const o of this.objects) {
           if (
             o.dead ||
-            !["drone", "block", "armored"].includes(o.kind) ||
+            !["drone", "block", "armored", "flyer"].includes(o.kind) ||
             o.z < old - 10 ||
             o.z > b.z + 10
           )
             continue;
+          // Lasers reach up to a flyer: only its sideways position counts.
           if (
-            Math.hypot(b.x - o.x, b.y - o.y) <
-            (o.kind === "drone" ? T.radius.bulletDrone : T.radius.bulletBlock)
+            o.kind === "flyer"
+              ? o.awake && Math.abs(b.x - o.x) < T.radius.bulletBlock
+              : Math.hypot(b.x - o.x, b.y - o.y) <
+                (o.kind === "drone"
+                  ? T.radius.bulletDrone
+                  : T.radius.bulletBlock)
           ) {
             b.t = 0;
             if (o.kind !== "armored") {

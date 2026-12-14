@@ -189,6 +189,9 @@
           for (let i = 0; i < 4; i++)
             this.tone(260, 100, 0.07, 0.13, "square", i * 0.075);
           break;
+        case "shot": // a flyer firing
+          this.tone(520, 180, 0.13, 0.07, "square");
+          break;
         case "tick": // a tally line counting up
           this.tone(1250, 1250, 0.022, 0.045, "square");
           break;

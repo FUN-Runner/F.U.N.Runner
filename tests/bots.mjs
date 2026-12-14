@@ -16,8 +16,10 @@ const LOOKAHEAD = 1300;
 const HAZARD_AHEAD = 650; // u; how early it reacts to a tunnel hazard
 const HAZARD_ROOM = 0.8; // rad kept from the centre of a tunnel obstacle
 const GATE_MARGIN = 0.3; // rad kept inside the edge of a gate opening
+const HOLD_REACH = 0.95; // rad from the natural line that steering can hold
 const HAZARDS = ["block", "armored", "drone", "gate"];
 const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
+const SHOT_ROOM = 45; // u kept from the line of a flyer's shot
 const ROAD_GATE_MARGIN = 30; // u kept inside the edge of a road gate opening
 export const lineBot = (game) => {
   const p = game.p;
@@ -28,14 +30,16 @@ export const lineBot = (game) => {
   if (p.tube) {
     // Where the bot is heading: the star, or the line it would ride anyway.
     let target = star && star.env === "tube" ? star.a : null;
-    const hazard = game.objects.find(
-      (o) =>
-        HAZARDS.includes(o.kind) &&
-        !o.dead &&
-        o.env === "tube" &&
-        o.z + (o.len || 0) > p.z - 20 &&
-        o.z < p.z + HAZARD_AHEAD,
-    );
+    const hazard = game.objects
+      .filter(
+        (o) =>
+          HAZARDS.includes(o.kind) &&
+          !o.dead &&
+          o.env === "tube" &&
+          o.z + (o.len || 0) > p.z - 20 &&
+          o.z < p.z + HAZARD_AHEAD,
+      )
+      .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
     if (hazard) {
       const heading = target ?? Math.PI / 2 + game.track.naturalAngle(hazard.z);
       const ahead = wrap(heading - hazard.a); // where it wants to be
@@ -49,16 +53,27 @@ export const lineBot = (game) => {
         Math.abs(now) < HAZARD_ROOM ||
         Math.sign(ahead) !== Math.sign(now)
       ) {
-        // Pass on the side it is already on, never across the obstacle. If
-        // that side is out of reach up the wall, pass on the floor side.
-        const floorSide = -Math.sign(wrap(hazard.a - Math.PI / 2)) || 1;
-        let side = Math.abs(now) > 0.05 ? Math.sign(now) : floorSide;
-        if (Math.abs(wrap(hazard.a + side * HAZARD_ROOM - Math.PI / 2)) > 1.4)
-          side = floorSide;
+        // Pass on the side it is already on, never across the obstacle,
+        // unless that side cannot be held against the bend: then pass on
+        // the side the bend pushes toward.
+        const line = Math.PI / 2 + game.track.naturalAngle(hazard.z);
+        const spot = (side) => hazard.a + side * HAZARD_ROOM;
+        const holdable = (side) =>
+          Math.abs(wrap(spot(side) - Math.PI / 2)) <= 1.4 &&
+          Math.abs(wrap(spot(side) - line)) <= HOLD_REACH;
+        let side = Math.abs(now) > 0.05 ? Math.sign(now) : 1;
+        if (!holdable(side)) {
+          if (holdable(-side)) side = -side;
+          else if (
+            Math.abs(wrap(spot(-side) - line)) <
+            Math.abs(wrap(spot(side) - line))
+          )
+            side = -side;
+        }
         target =
           Math.sign(ahead) === side && Math.abs(ahead) >= HAZARD_ROOM
             ? heading
-            : hazard.a + side * HAZARD_ROOM;
+            : spot(side);
       }
     }
     if (target === null) return { control: 0, fire: true };
@@ -73,32 +88,38 @@ export const lineBot = (game) => {
   // way of obstacles and inside gate openings.
   let targetX = star && star.env === "flat" ? star.x : null;
   const half = game.track.roadProfile(p.z).w - 16;
-  const hazard = game.objects.find(
-    (o) =>
-      HAZARDS.includes(o.kind) &&
-      !o.dead &&
-      o.env === "flat" &&
-      o.z + (o.len || 0) > p.z - 20 &&
-      o.z < p.z + HAZARD_AHEAD,
-  );
+  // The nearest thing in the way: traffic, a gate, or a flyer's shot.
+  const hazard = game.objects
+    .filter(
+      (o) =>
+        (HAZARDS.includes(o.kind) || o.kind === "shot") &&
+        !o.dead &&
+        o.env === "flat" &&
+        o.z + (o.len || 0) > p.z - 20 &&
+        o.z < p.z + HAZARD_AHEAD,
+    )
+    .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
   if (hazard) {
     const heading = targetX ?? p.sx;
     if (hazard.kind === "gate") {
       const room = hazard.gap * (half + 16 - 20) - ROAD_GATE_MARGIN;
       if (Math.abs(heading - hazard.x) > room)
         targetX = hazard.x + clamp(heading - hazard.x, -room, room);
-    } else if (
-      Math.abs(heading - hazard.x) < ROAD_ROOM ||
-      Math.abs(p.sx - hazard.x) < ROAD_ROOM ||
-      Math.sign(heading - hazard.x) !== Math.sign(p.sx - hazard.x)
-    ) {
-      let side = Math.sign(p.sx - hazard.x) || 1;
-      if (Math.abs(hazard.x + side * ROAD_ROOM) > half) side = -side;
-      targetX =
-        Math.sign(heading - hazard.x) === side &&
-        Math.abs(heading - hazard.x) >= ROAD_ROOM
-          ? heading
-          : hazard.x + side * ROAD_ROOM;
+    } else {
+      const room = hazard.kind === "shot" ? SHOT_ROOM : ROAD_ROOM;
+      if (
+        Math.abs(heading - hazard.x) < room ||
+        Math.abs(p.sx - hazard.x) < room ||
+        Math.sign(heading - hazard.x) !== Math.sign(p.sx - hazard.x)
+      ) {
+        let side = Math.sign(p.sx - hazard.x) || 1;
+        if (Math.abs(hazard.x + side * room) > half) side = -side;
+        targetX =
+          Math.sign(heading - hazard.x) === side &&
+          Math.abs(heading - hazard.x) >= room
+            ? heading
+            : hazard.x + side * room;
+      }
     }
   }
   if (targetX === null) return { control: 0, fire: true };

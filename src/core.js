@@ -256,6 +256,41 @@ const TR = (() => {
       // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
       padScore: 200,
     },
+    // Traffic: drones and armoured vehicles drive along the track, slower
+    // than cruise, so the craft overtakes them. Each starts once the craft
+    // is within `wake` units, and keeps to its lane or to the natural line.
+    // Speeds are shares of the craft's own cruise speed, so every vehicle
+    // overtakes traffic at the same places.
+    traffic: {
+      speedShare: 0.5, // drones
+      armoredSpeedShare: 0.4,
+      wake: 2400,
+      // A vehicle near the end of its stretch starts later, so that it is
+      // still caught there, but never later than this.
+      minWake: 500,
+    },
+    // Flying attackers: they hover over the road ahead, on flats only, and
+    // fire slow shots along the road at where the craft was. A shot costs
+    // hull and nothing else. Lasers bring a flyer down.
+    flyer: {
+      fromCourse: 3, // first campaign course with flyers (1-based)
+      fromSector: 2, // first endless sector with flyers (1-based)
+      everyNthFlat: 2, // one flyer on every Nth stretch of road ...
+      minFlat: 2000, // ... that is at least this long
+      lead: 600, // u into the stretch where the flyer waits
+      lane: 0.35, // left and right alternately
+      height: 70, // u above the road
+      engage: 950, // u ahead of the craft when it starts to move and fire
+      speedShare: 0.88, // of the craft's cruise: it runs ahead a little slower
+      firstShot: 0.5, // s after engaging
+      fireEvery: 1.2, // s between shots
+      shotSpeedShare: 0.25, // a shot drifts forward; the craft runs onto it
+      shotRadius: 26, // u; sideways distance at which a shot hits
+      shotDamage: 12, // hull
+      clearHeight: 30, // a craft jumping higher than this is missed
+      hp: 2,
+      score: 300,
+    },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a
     // medium crash. Lesser hits only dip the speed.
@@ -290,7 +325,7 @@ const TR = (() => {
       perSecond: 6, // per whole second left on the clock
       perStar: 4, // on courses with single stars
       perRowStar: 1, // on courses with star rows
-      perKill: 5,
+      perKill: 4,
       course: 150, // for finishing
       target: 200, // for meeting the star target
       costStep: 0.65, // each level of an upgrade costs this much more

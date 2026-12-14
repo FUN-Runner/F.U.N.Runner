@@ -41,7 +41,11 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 - No checkpoints. Each time limit is the scripted player's time plus a graded slack (35% on course 1 down to 10% on course 6; 15% down to 10% over the first endless sectors, set in `TUNING.limits`), for each vehicle, stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
 - Running out of time offers the same course again for 15 s before the game-over menu.
 - A gate hit is a medium crash: 50% of cruise speed, about 2.5 s to recover.
-- A craft that never steers runs out of time on every course after the first, in every vehicle, with one known exception: the Bulwark on course 2.
+- A craft that never steers runs out of time on most courses after the first. The known exceptions, each by a few seconds, are listed in `tests/game.mjs` and printed on every test run.
+
+## Content (Phase 3)
+- Traffic moves. Drones and armoured vehicles drive along the track at half and 0.4 of the craft's cruise speed, each within its own stretch of tunnel or road, so the craft overtakes them. Plain blocks are debris and stay put. Stars step aside where traffic is overtaken.
+- Flying attackers hover over some stretches of road from course 3 (endless sector 2). They run ahead of the craft and fire slow shots along the road at where it was. A shot costs hull and nothing else; stepping aside dodges it, a boost shrugs it off, and lasers bring the flyer down for a kill.
 
 ## v0.3 changes
 - Closed octagonal transport bodies, raised cockpits, integrated fenders, turret mounts and dithered contact shadows. Shared mesh retains all bolt-on parts and pit animations.

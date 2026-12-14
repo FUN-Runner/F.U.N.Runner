@@ -290,16 +290,16 @@
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [58, 64, 66, 67, 64, 65],
-      [45, 51, 54, 52, 51, 52],
-      [70, 76, 79, 79, 78, 79],
+      [58, 66, 68, 67, 66, 65],
+      [45, 51, 52, 53, 53, 51],
+      [70, 78, 80, 79, 78, 79],
     ],
     endless: [
-      [58, 64, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
-      [46, 51, 42, 42, 47, 46, 47, 46, 46, 46, 44, 43],
-      [71, 77, 63, 64, 70, 69, 70, 69, 69, 69, 66, 64],
+      [57, 63, 52, 53, 58, 57, 58, 57, 57, 58, 55, 54],
+      [45, 50, 42, 42, 47, 46, 47, 46, 46, 46, 44, 44],
+      [69, 75, 63, 64, 70, 69, 72, 69, 69, 69, 66, 66],
     ],
-    pace: [0.716, 0.575, 0.86],
+    pace: [0.716, 0.576, 0.867],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
@@ -577,7 +577,13 @@
             kind,
             at,
             lane,
-            { hp: 1, phase: i * 1.5, rad: 15, onLine: line },
+            {
+              hp: 1,
+              phase: i * 1.5,
+              rad: 15,
+              onLine: line,
+              move: TUNING.traffic.speedShare,
+            },
             line ? track.naturalAngle(at) : undefined,
           ),
         );
@@ -645,29 +651,122 @@
           kind,
           z,
           lane,
-          { ...K.block, hp: kind === "armored" ? 99 : 2, onLine: line },
+          {
+            ...K.block,
+            hp: kind === "armored" ? 99 : 2,
+            onLine: line,
+            // Armoured vehicles drive; plain blocks are debris and stay put.
+            ...(kind === "armored"
+              ? { move: TUNING.traffic.armoredSpeedShare }
+              : {}),
+          },
           line ? track.naturalAngle(z) : undefined,
         );
       } else add(kind, z, lane);
     }
+    // Traffic keeps to its own stretch of tunnel or road. Each vehicle
+    // starts late enough that a craft at cruise catches it before the
+    // stretch ends, and it parks if it gets to the end first.
+    for (const o of track.objects) {
+      if (!o.move) continue;
+      const end = track.segAt(o.z).z1 - 150;
+      o.until = Math.max(o.z, end);
+      o.wake = clamp(
+        ((end - o.z) * (1 - o.move)) / o.move,
+        TUNING.traffic.minWake,
+        TUNING.traffic.wake,
+      );
+    }
+    // Flying attackers wait over some stretches of road.
+    const FL = TUNING.flyer;
+    if (endless ? index + 1 >= FL.fromSector : index + 1 >= FL.fromCourse) {
+      let roads = 0;
+      for (const seg of segs) {
+        if (seg.type !== "flat" || seg.l < FL.minFlat) continue;
+        if (seg.z0 < 1500 || seg.z1 > len - 1500) continue;
+        if (roads++ % FL.everyNthFlat) continue;
+        add(
+          "flyer",
+          seg.z0 + FL.lead,
+          (roads / FL.everyNthFlat) % 2 < 1 ? FL.lane : -FL.lane,
+          {
+            hp: FL.hp,
+            height: FL.height,
+            until: seg.z1 - 200,
+            cool: FL.firstShot,
+          },
+        );
+      }
+    }
+    // Put a moving obstacle on the track at its current z: on the natural
+    // line or its lane beside it in a tunnel, in its lane on the road.
+    track.place = (o) => {
+      const seg = track.segAt(o.z);
+      o.env = seg.type;
+      if (seg.type === "tube") {
+        o.a =
+          PI / 2 +
+          track.naturalAngle(o.z) -
+          (o.onLine ? 0 : o.lane * Q.laneOffset);
+        o.x = RS * Math.cos(o.a);
+        o.y = RS * Math.sin(o.a);
+      } else {
+        o.x = o.lane * (track.roadProfile(o.z).w - 16);
+        o.y = track.roadSurface(o.z, o.x) - (R - RS);
+      }
+    };
     // Pass 2: stars, placed last so that none leads into an obstacle.
     const inWay = (o, z) =>
       o.kind === "gate"
         ? Math.abs(o.z - z) < 450
         : z > o.z - 450 && z < o.z + (o.len || 0) + 250;
-    const tubeHazards = track.objects.filter(
-        (o) => o.env === "tube" && HAZARDS.includes(o.kind),
-      ),
-      roadHazards = track.objects.filter(
-        (o) => o.env === "flat" && HAZARDS.includes(o.kind),
-      );
+    // Where a moving obstacle is caught, in units past its start: by a
+    // boosted craft at the earliest, by one at cruise at the latest.
+    const caught = (o) => {
+      const gap = o.move * o.wake;
+      return [gap / (TUNING.boost.multiplier - o.move), gap / (1 - o.move)];
+    };
+    const obstacles = track.objects.filter((o) => HAZARDS.includes(o.kind));
+    // What could be in the way at z: each entry has the angle from the floor
+    // (tunnel) or the lane (road) it occupies there. A moving obstacle
+    // counts along the stretch where it is overtaken.
+    track.threatsAt = (z) => {
+      const tube = inTube(z),
+        out = [];
+      for (const o of obstacles) {
+        if (o.move) {
+          const [soonest, latest] = caught(o);
+          if (z < o.z + soonest - 450 || z > o.z + latest + (o.len || 0) + 250)
+            continue;
+          out.push(
+            tube
+              ? {
+                  kind: o.kind,
+                  theta:
+                    track.naturalAngle(z) -
+                    (o.onLine ? 0 : o.lane * Q.laneOffset),
+                }
+              : { kind: o.kind, lane: o.lane },
+          );
+        } else if ((o.env === "tube") === tube && inWay(o, z))
+          out.push(
+            tube
+              ? {
+                  kind: o.kind,
+                  theta: TR.angle(o.a, PI / 2),
+                  gapAngle: o.gapAngle,
+                }
+              : { kind: o.kind, lane: o.lane, gap: o.gap },
+          );
+      }
+      return out;
+    };
     // A tunnel star's angle from the floor, moved clear of obstacles and
     // into gate openings.
     const clearAngle = (z, theta) => {
-      for (const o of tubeHazards) {
-        if (!inWay(o, z)) continue;
-        const at = TR.angle(o.a, PI / 2),
-          off = TR.angle(PI / 2 + theta, o.a);
+      for (const o of track.threatsAt(z)) {
+        const at = o.theta,
+          off = TR.angle(theta, at);
         if (o.kind === "gate") {
           const room = o.gapAngle - 0.3;
           if (Math.abs(off) > room) theta = at + clamp(off, -room, room);
@@ -685,8 +784,7 @@
     };
     // The same for a road star's lane.
     const clearLane = (z, lane) => {
-      for (const o of roadHazards) {
-        if (!inWay(o, z)) continue;
+      for (const o of track.threatsAt(z)) {
         if (o.kind === "gate") {
           const room = o.gap - 0.15;
           lane = clamp(lane, o.lane - room, o.lane + room);
@@ -700,14 +798,14 @@
     };
     // Is this tunnel angle safe at z: outside every obstacle's reach and
     // inside every gate's opening?
-    const safeAngle = (z, theta) =>
-      tubeHazards.every((o) => {
-        if (!inWay(o, z)) return true;
-        const off = Math.abs(TR.angle(PI / 2 + theta, o.a));
+    track.safeAngle = (z, theta) =>
+      track.threatsAt(z).every((o) => {
+        const off = Math.abs(TR.angle(theta, o.theta));
         return o.kind === "gate"
           ? off <= o.gapAngle - 0.29
           : off >= K.starHazardRoom - 0.01;
       });
+    const safeAngle = track.safeAngle;
     const star = (z, lane) => {
       if (!inTube(z)) return add("star", z, clearLane(z, lane));
       // Where two hazards crowd a spot and no angle suits both, leave it empty.
