@@ -13,7 +13,7 @@ It is reference only. Do not copy the original's art, names, logos or on-screen 
 | E | https://youtu.be/oroEuea6nCc (Retro Button Smashers, 9:15) | Run ending in time-out | Overview, game over and continue |
 | F | https://youtu.be/Q4j_zXQGVFA (ArcadeUSA, 13:33) | Runs ending in time-out | Overview |
 
-Each timestamp links to that moment. The sparse pass and dense passes used the claude-video-vision plugin; frame sheets and readout crops were made with ffmpeg. Audio was not analysed. Speeds are the values on the game's own MPH readout. Durations read from video are accurate to about 0.3 s unless marked "≈".
+Each timestamp links to that moment. The sparse pass and dense passes used the claude-video-vision plugin; frame sheets and readout crops were made with ffmpeg. Sound was studied separately, from spectrograms; see the Sound section. Speeds are the values on the game's own MPH readout. Durations read from video are accurate to about 0.3 s unless marked "≈".
 
 ## Structure
 
@@ -230,6 +230,20 @@ There is no shop, currency or part choice.
 
 Challenge map screens have a red frame and show the current record holders. After level 23 the pilot leaves the craft, fireworks play and the high-score table follows ([A 27:35](https://youtu.be/U6CPtjyr19M?t=1655), [A 27:40](https://youtu.be/U6CPtjyr19M?t=1660), [A 27:50](https://youtu.be/U6CPtjyr19M?t=1670)).
 
+## Sound
+
+Measured from run A's soundtrack with spectrograms and band-energy curves. Nothing was listened to or transcribed, so this describes pitch, timing and loudness, not character. Events were lined up with the picture using the HUD counters and the speed readout.
+
+| Sound | What the recording shows | Where |
+|---|---|---|
+| Engine | A steady buzzing tone with many harmonics; the 5th and 6th are strongest. Its pitch follows speed: about 92 Hz at cruise (peaks near 460 and 555 Hz) and about 126 Hz boosted (peaks near 640 and 780 Hz), the same ratio as the speeds. It glides up over about 2 s at a level start and dips in a crash. | [A 0:30](https://youtu.be/U6CPtjyr19M?t=30), [A 1:14](https://youtu.be/U6CPtjyr19M?t=74), [A 2:57](https://youtu.be/U6CPtjyr19M?t=177), [A 10:15](https://youtu.be/U6CPtjyr19M?t=615) |
+| Music | Plays under every level and the map screens. A low thump about every 0.25 s with a lighter tick twice as fast, which is roughly 115–125 beats a minute. Melody and instruments were not studied. | [A 0:24](https://youtu.be/U6CPtjyr19M?t=24), [A 18:02](https://youtu.be/U6CPtjyr19M?t=1082) |
+| Boost pad | A flat buzz for about 0.2 s as the pad is touched, then a bright rush of noise across the upper range. The rush peaks about 0.3 s after the pad, 27 dB above the background, is 20 dB down about 0.6 s later, and has faded out by about 1.2 s. | [A 1:12](https://youtu.be/U6CPtjyr19M?t=72), [A 1:22](https://youtu.be/U6CPtjyr19M?t=82) |
+| Shockwave | Noise across the whole range, starting at once. The middle fades within a second, the high hiss takes about 2 s, and a low rumble below 300 Hz lasts about 2.6 s. | [A 13:16](https://youtu.be/U6CPtjyr19M?t=796) |
+| Map screen | Rapid short clicks while the text appears, over the music. | [A 1:00](https://youtu.be/U6CPtjyr19M?t=60) |
+
+**Could not be isolated:** star pickups, laser fire and explosions. At the moments the counters change there is no mark that stands clear of the music, so these are short or quiet ([A 6:45](https://youtu.be/U6CPtjyr19M?t=405), [A 18:02](https://youtu.be/U6CPtjyr19M?t=1082)). Whether a voice speaks at any point was not determined.
+
 ## Not determined from the footage
 
 - What the yoke was doing at any moment. So: whether the craft falls back by itself with no input, how much of the outside-wall ride is physics rather than steering, and steering response rates.
@@ -241,4 +255,4 @@ Challenge map screens have a red frame and show the current record holders. Afte
 - The maximum number of shockwaves held, and the wave's exact range.
 - Whether time limits change with operator settings.
 - The width of narrow tunnels and narrow flats relative to the wide ones.
-- Anything carried by sound.
+- What any voice says, and the sounds of lasers, star pickups and explosions (see the Sound section).

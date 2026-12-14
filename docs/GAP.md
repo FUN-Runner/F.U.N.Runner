@@ -32,6 +32,7 @@ Ordered with the biggest gameplay difference first. "Original" claims are source
 | 26 | Tunnel mouths have an open ribbed roof and an iris door; curved signs warn of bends and the station. | Blended mouth with a plain arch; no doors or signs. | `src/render.js` |  |
 | 27 | The craft spans about 0.34 of the screen width and sits up to 0.18 of the width off centre at a road edge. | 0.32 wide, and only 0.10 off centre. | `src/core.js`, `src/render.js` | ac7396c |
 | 28 | Level 1 has star rows; later levels have 15–36 single stars about 1.7 s apart, with targets near 0.9 of an expert's haul. | About 200 stars a course, all in rows, with targets near 40% of the total. | `src/tracks.js` | 2c334f4 |
+| 29 | Engine pitch follows speed (about 92 Hz at cruise); boosts and the shockwave are bursts of noise; a quarter-second thump runs under the music; no voice was found on pickups. | Low filtered tone at about 125 Hz; swept tones for boosts and the shockwave; a spoken word on each boost and pickup. | `src/audio.js` | on branch `audio-study` |
 
 "Ours" describes v0.3, before any of this work. A row is closed when the commit named in the last column changed the game to match; rows 27 and 28 were found later, from measurements added to REFERENCE.md.
 
