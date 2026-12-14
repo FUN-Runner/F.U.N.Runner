@@ -46,7 +46,7 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 
 ## Content (Phase 3)
 - Traffic moves. Drones and armoured vehicles drive along the track at half and 0.4 of the craft's cruise speed, each within its own stretch of tunnel or road, so the craft overtakes them. Plain blocks are debris and stay put. Stars step aside where traffic is overtaken.
-- Flying attackers hover over some stretches of road from course 3 (endless sector 2). They run ahead of the craft and fire slow shots along the road at where it was. A shot costs hull and nothing else; stepping aside dodges it, a boost shrugs it off, and lasers bring the flyer down for a kill.
+- Flying attackers hover over some stretches of road from course 3 (endless sector 2). They run ahead of the craft and fire slow shots along the road at where it was. A shot costs hull and nothing else: no speed is lost and the run of stars carries on. A shot that takes the last of the hull is a hull breach like any other, with the standard penalty (the crawl, the refill and the seconds off the clock); stepping aside dodges it, a boost shrugs it off, and lasers bring the flyer down for a kill.
 
 ## Speed feel and input
 - Speed reads faster without being faster: the view widens as the craft speeds up (clearly so in a boost), dashes and rings fixed to the track stream past, speed lines gather at the edge of the view, and the exhaust lengthens. Obstacles are drawn no smaller than before at cruise and at full boost; a test checks it.

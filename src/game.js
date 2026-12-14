@@ -358,7 +358,9 @@
         // A medium stop.
         this.crash(T.crash.gateSpeedShare, T.crash.gateRecovery);
       } else p.v *= slow;
-      this.chain = 0;
+      // Running into something breaks the run of stars. A flyer's shot does
+      // not: it costs hull only, unless that hull was the last of it.
+      if (o.kind !== "shot") this.chain = 0;
       this.flash = 0.35;
       this.shake = 5;
       this.burst(p.z, p.sx, p.sy, "#ffac52", 22);
@@ -427,7 +429,9 @@
         Math.abs(o.x - p.sx) < F.shotRadius &&
         p.h < F.clearHeight
       ) {
-        // A boost shrugs it off; otherwise it costs hull and nothing else.
+        // A boost shrugs it off. Otherwise it costs hull: no speed, and the
+        // run of stars carries on. If it takes the last of the hull, that is
+        // a hull breach like any other, with the same penalty.
         if (p.boost <= 0) this.damage(o, F.shotDamage, 1);
       }
       o.dead = true;

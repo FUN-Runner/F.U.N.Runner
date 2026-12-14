@@ -1103,6 +1103,48 @@ for (const [ship, up, label] of [
     "damage() clears the boost chain wherever it ends a boost",
   );
 }
+// 4. A flyer's shot costs hull only: no speed, and the star chain carries
+// on. A shot that takes the last of the hull is a standard hull breach.
+{
+  const F = TR.TUNING.flyer,
+    D = TR.TUNING.damage;
+  const struck = (hull) => {
+    const g = clearCourse(2);
+    const t = g.track;
+    const seg = t.segs.find((s, i) => s.type === "flat" && i > 0);
+    const z = (seg.z0 + seg.z1) / 2;
+    Object.assign(g.p, { z, tube: false, x: 0, vx: 0, h: 0 });
+    Object.assign(g.p, { v: g.stat.speed, armor: hull ?? g.p.armor });
+    g.chain = 7;
+    g.time = 50;
+    g.update(TR.STEP); // settles sx, sy on the road
+    g.objects = [{ kind: "shot", z: g.p.z + 5, x: g.p.sx, env: "flat" }];
+    const before = { hull: g.p.armor, v: g.p.v, time: g.time };
+    g.update(TR.STEP);
+    return { g, before };
+  };
+  const hit = struck();
+  check(
+    Math.abs(hit.before.hull - hit.g.p.armor - F.shotDamage) < 1e-9 &&
+      hit.g.p.v >= hit.before.v - 1,
+    "a shot costs its hull damage and no speed",
+  );
+  check(hit.g.chain === 7, "a shot never resets the star chain");
+  const breach = struck(F.shotDamage - 1);
+  check(
+    Math.abs(breach.g.p.armor - breach.g.stat.armor * D.breachRefill) < 1e-9 &&
+      breach.g.p.v <= D.breachSpeed + 30 &&
+      Math.abs(breach.before.time - breach.g.time - D.breachTime - TR.STEP) <
+        1e-9,
+    `a shot that empties the hull is a standard breach: refill, crawl and ${D.breachTime} s off the clock`,
+  );
+  check(breach.g.chain === 7, "even then the star chain carries on");
+  // Anything else still breaks the chain.
+  const g = clearCourse(2);
+  g.chain = 7;
+  g.damage({ kind: "drone" }, D.obstacle);
+  check(g.chain === 0, "running into an obstacle still resets the chain");
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
