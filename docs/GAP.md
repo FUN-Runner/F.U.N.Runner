@@ -31,10 +31,18 @@ Ordered with the biggest gameplay difference first. "Original" claims are source
 | 25 | Craft flashes yellow when time is nearly out. | Only the clock turns red. | `src/render.js` |  |
 | 26 | Tunnel mouths have an open ribbed roof and an iris door; curved signs warn of bends and the station. | Blended mouth with a plain arch; no doors or signs. | `src/render.js` |  |
 | 27 | The craft spans about 0.34 of the screen width and sits up to 0.18 of the width off centre at a road edge. | 0.32 wide, and only 0.10 off centre. | `src/core.js`, `src/render.js` | ac7396c |
-| 28 | Level 1 has star rows; later levels have 15–36 single stars about 1.7 s apart, with targets near 0.9 of an expert's haul. | About 200 stars a course, all in rows, with targets near 40% of the total. | `src/tracks.js` | 2c334f4 |
+| 28 | Level 1 has star rows; later levels have 15–36 single stars about 1.7 s apart, with targets near 0.9 of an expert's haul. | About 200 stars a course, all in rows, with targets near 40% of the total. | `src/tracks.js` | 2c334f4; b8b952e (row stars 0.17 s apart) |
 | 29 | Engine pitch follows speed (about 92 Hz at cruise); boosts and the shockwave are bursts of noise; a quarter-second thump runs under the music; no voice was found on pickups. | Low filtered tone at about 125 Hz; swept tones for boosts and the shockwave; a spoken word on each boost and pickup. | `src/audio.js` | 82d4003 (merged in 4f2c453) |
+| 30 | The clock shows tenths of a second. | Whole seconds. | `src/game.js`, `src/render.js` | 4698d25 |
+| 31 | Score numbers float in the world where a kill, a boost or a bonus was won. | Score changes only in the HUD. | `src/game.js`, `src/render.js` | 4a3c676 |
+| 32 | The first time a new thing is met (a boost marker, an armoured vehicle, firing), play freezes with an explanatory banner and the clock stops. | No banners in play; one hint line on the map screen. | `src/game.js`, `src/render.js` | open |
+| 33 | Hands off, the craft falls from vertical back to the floor in about 0.3 s. | 0.59 s as measured in review (`tools/vehicles.mjs` gives 0.54 s today, the same in every vehicle). | `src/core.js` (`TUNING.tunnel`) | open, awaiting playtest |
 
 "Ours" describes v0.3, before any of this work. A row is closed when the commit named in the last column changed the game to match; rows 27 and 28 were found later, from measurements added to REFERENCE.md.
+
+Rows 30 to 33 were added in the review pass. Rows 32 and 33 are open: 33 waits on a playtest before any tunnel number is changed.
+
+Row 12 note: traffic speed is relative to the player's vehicle by design. Traffic drives at a share of the cruise speed of the vehicle being flown (`TUNING.traffic.speedShare`, `armoredSpeedShare`), not at a fixed speed, so every vehicle closes on it at the same rate relative to its own pace and meets it at the same places.
 
 Row 23 note: the service stop now shows a tally in which the clock drains while its credits count up. It pays credits; the finish score is still added at once.
 
