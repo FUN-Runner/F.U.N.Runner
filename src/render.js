@@ -276,7 +276,7 @@
         );
       }
       for (const o of t.objects) {
-        if (!["boost", "ramp", "checkpoint"].includes(o.kind)) continue;
+        if (!["boost", "ramp"].includes(o.kind)) continue;
         const p = pos({ x: t.path(o.z).x, y: -o.z * 0.45 });
         this.rect(
           p[0] - 2,

@@ -83,7 +83,12 @@
       return stats(this.ship, this.up);
     }
     loadTrack() {
-      this.track = makeTrack(this.index, this.endless, this.seed);
+      this.track = makeTrack(
+        this.index,
+        this.endless,
+        this.seed,
+        this.shipIndex,
+      );
       this.objects = this.track.objects.map((o) => ({ ...o }));
       this.bullets = [];
       this.fx = [];
@@ -840,13 +845,6 @@
               o.dead = true;
               this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
               this.say("SHOCKWAVE +1", "pickup");
-            }
-            break;
-          case "checkpoint":
-            if (!o.used) {
-              o.used = true;
-              this.time += o.seconds;
-              this.say("CHECKPOINT  +" + o.seconds + " SEC", "checkpoint");
             }
             break;
           case "gate":

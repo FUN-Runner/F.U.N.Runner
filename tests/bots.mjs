@@ -112,7 +112,15 @@ export const lineBot = (game) => {
 };
 
 // Play one campaign course from the start line with the given bot.
-export function runBot(TR, course, bot, ship = 0, endless = false) {
+// With `clock` false the run is not timed: it shows how long the bot needs.
+export function runBot(
+  TR,
+  course,
+  bot,
+  ship = 0,
+  endless = false,
+  clock = true,
+) {
   const game = new TR.Game();
   game.shipIndex = ship;
   game.newRun(endless);
@@ -122,8 +130,9 @@ export function runBot(TR, course, bot, ship = 0, endless = false) {
   const limit = game.track.time;
   let hits = 0;
   let steps = 0;
-  const maxSteps = Math.ceil((limit + 60) / TR.STEP);
+  const maxSteps = Math.ceil((clock ? limit + 60 : 600) / TR.STEP);
   while (game.mode === "play" && steps < maxSteps) {
+    if (!clock) game.time = 999;
     const { control, fire } = bot(game);
     game.update(TR.STEP, control, fire);
     for (const e of game.events) if (e.type === "hit") hits++;
@@ -135,6 +144,7 @@ export function runBot(TR, course, bot, ship = 0, endless = false) {
     name: game.track.name,
     finished: game.mode === "service",
     limit,
+    length: game.track.len,
     seconds: steps * TR.STEP,
     timeLeft: game.time,
     stars: game.stars,

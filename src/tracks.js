@@ -25,14 +25,12 @@
   const J = (z, lane = 0) => ["ramp", z, lane];
   const G = (z, lane = 0) => ["gate", z, lane];
   const Q = (z, lane = 0) => ["shock", z, lane];
-  const C = (z, seconds = 3) => ["checkpoint", z, 0, seconds];
   const courses = [
     {
       name: "TRAINING RUN",
       rows: true, // the tutorial course keeps its star rows
       hint: "FOLLOW THE STARS. HIT THE BOOST PLATES.",
       theme: 0,
-      time: 25,
       target: 18,
       segs: [
         F(2600, 0.25),
@@ -49,7 +47,6 @@
         B(4050, 0.55),
         A(4700, 0.55, 8, -0.55),
         O(5700, -0.85),
-        C(6700),
         A(7000, 0, 6),
         J(7900, 0),
         D(8900, 0.7),
@@ -65,7 +62,6 @@
       name: "BOOST BOULEVARD",
       hint: "CHAIN BOOSTS FOR MAXIMUM SPEED.",
       theme: 1,
-      time: 24,
       target: 24,
       segs: [
         F(2200, -0.3),
@@ -82,7 +78,6 @@
         B(4800, 0.6),
         O(5400, -0.4, "armored"),
         A(5850, 0.55, 9, -0.55),
-        C(7450),
         D(7800, -0.45, 2),
         B(8800, 0.25),
         J(9400, 0.25),
@@ -98,7 +93,6 @@
       name: "IRON WORKS",
       hint: "ARMOR RESISTS LASERS. SHOCKWAVES CLEAR THE WAY.",
       theme: 2,
-      time: 27,
       target: 25,
       segs: [
         F(2800, 0.4),
@@ -116,7 +110,6 @@
         G(5000, 0.15),
         A(5500, 0.15, 8, 0.4),
         B(6650, 0.55),
-        C(7450),
         O(8100, -0.6, "armored"),
         D(8600, 0.15, 3),
         J(9550, 0.3),
@@ -125,7 +118,6 @@
         D(13200, 0.5, 2),
         B(14400, 0.3),
         A(15100, 0.3, 8, -0.3),
-        C(16600),
         A(17000, 0, 8),
       ],
     },
@@ -133,7 +125,6 @@
       name: "NIGHT CIRCUIT",
       hint: "READ THE TUNNEL MARKERS. STAY ON THE RACING LINE.",
       theme: 3,
-      time: 29,
       target: 30,
       segs: [
         F(1900, 0.1),
@@ -150,7 +141,6 @@
         A(4800, 0.75, 10, -1.35),
         O(6100, 0.75, "armored"),
         B(6800, -0.6),
-        C(7950),
         D(8400, 0.25, 2),
         J(9300, 0.25),
         A(10800, 0, 9, -0.65),
@@ -159,7 +149,6 @@
         A(13900, -0.65, 10, 1.25),
         D(15150, 0.6, 2),
         B(16100, 0.6),
-        C(16850),
         A(17300, 0, 9),
       ],
     },
@@ -167,7 +156,6 @@
       name: "CANYON FLIGHT",
       hint: "USE RAMPS TO CLEAR THE ROAD. WATCH YOUR LANDING.",
       theme: 4,
-      time: 30,
       target: 26,
       segs: [
         F(3800, 0.7, 0.4, 150),
@@ -184,7 +172,6 @@
         G(5300, -0.55),
         D(5800, -0.55, 2),
         B(6900, -0.55),
-        C(7750),
         A(8100, -0.35, 7, 0.7),
         J(9250, 0.35),
         O(9800, -0.4, "armored"),
@@ -193,7 +180,6 @@
         B(14400, 0.65),
         G(15300, 0.65),
         D(16000, 0.1, 3),
-        C(17400),
         A(17800, 0, 8),
         J(19000, 0),
       ],
@@ -202,7 +188,6 @@
       name: "ULTIMATE CIRCUIT",
       hint: "EVERY SYSTEM AT THE LIMIT. MAKE EVERY SECOND COUNT.",
       theme: 5,
-      time: 33,
       target: 36,
       segs: [
         F(2600, 0.6),
@@ -223,7 +208,6 @@
         A(5550, 0.7, 11, -1.35),
         O(7000, 0.7, "armored"),
         B(7550, -0.65),
-        C(8550),
         J(9000, 0),
         D(10400, 0.6, 3),
         A(11900, 0, 9, -0.65),
@@ -232,7 +216,6 @@
         A(15000, -0.65, 10, 1.3),
         G(16300, 0.65),
         D(16900, 0.65, 2),
-        C(18150),
         A(18600, 0, 7, 0.4),
         J(19700, 0.4),
         O(21300, -0.55, "armored"),
@@ -241,7 +224,6 @@
         B(24300, -0.6),
         G(25400, -0.6),
         A(26000, -0.6, 9, 0.6),
-        C(27050),
         A(27400, 0, 6),
       ],
     },
@@ -284,18 +266,41 @@
       }
       z += def.segs.reduce((a, b) => a + Math.round(b.l * scale), 0);
     }
-    const cps = events
-      .filter((e) => e[0] === "checkpoint")
-      .reduce((a, e) => a + (e[3] || 3), 0);
     return {
       ...def,
       segs,
       events,
-      time: Math.ceil(z / 1040) + 14 - cps,
       target: Math.round(def.target * plan.length * 0.85),
     };
   }
-  function makeTrack(index, endless = false, seed = 1989) {
+  // Time limits in seconds: the scripted player's finishing time plus 10%,
+  // for each vehicle (a slower craft gets a longer clock). One row per
+  // vehicle, in SHIPS order.
+  // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
+  const LIMITS = {
+    campaign: [
+      [47, 55, 60, 63, 63, 65],
+      [37, 44, 49, 49, 49, 52],
+      [57, 66, 71, 75, 76, 79],
+    ],
+    endless: [
+      [56, 62, 51, 52, 58, 57, 58, 57, 57, 58, 55, 54],
+      [44, 49, 41, 42, 46, 46, 47, 46, 46, 46, 44, 43],
+      [68, 75, 62, 63, 70, 69, 70, 69, 69, 69, 66, 64],
+    ],
+    pace: [0.721, 0.577, 0.87],
+  };
+  // END LIMITS
+  // Endless sectors past the end of the table, or built from another seed,
+  // get `pace` seconds per 1000 units of track.
+  const timeLimit = (index, endless, seed, len, ship) =>
+    (endless
+      ? seed === 1989
+        ? LIMITS.endless[ship]?.[index]
+        : undefined
+      : LIMITS.campaign[ship]?.[index]) ??
+    Math.ceil((len / 1000) * LIMITS.pace[ship]);
+  function makeTrack(index, endless = false, seed = 1989, ship = 0) {
     let def = courses[index];
     if (endless) {
       const random = rng(seed + index * 3127),
@@ -315,7 +320,6 @@
           difficulty > 1 ? G(z + 2350, lane) : D(z + 2350, lane, 2),
           A(z + 2800, lane, 8, -lane),
           tube ? O(z + l - 450, 0.7, "armored") : J(z + l - 950, 0),
-          C(z + l - 150, 2),
         );
         z += l;
       }
@@ -325,7 +329,6 @@
         name: "ENDLESS SECTOR " + (index + 1),
         hint: "BEAT THE CLOCK. SURVIVE THE NEXT SECTOR.",
         theme: index % 6,
-        time: Math.ceil((z + 1900) / 900) + 5,
         target: 22 + difficulty * 3,
         segs,
         events,
@@ -580,8 +583,6 @@
           }
           jumps.push([z - 100, z + K.ramp.len + jumpLength]);
         }
-      } else if (kind === "checkpoint") {
-        add(kind, z, 0, { seconds: n });
       } else if (kind === "boost") {
         add(
           kind,
@@ -742,6 +743,7 @@
     track.objects.push({ kind: "finish", z: len, env: "flat" });
     track.objects.push({ kind: "servicepad", z: len + 210, env: "flat" });
     track.objects.sort((a, b) => a.z - b.z);
+    track.time = timeLimit(index, endless, seed, len, ship);
     track.starTotal = track.objects.filter((o) => o.kind === "star").length;
     // Courses with single stars take their target from the star count.
     if (!def.rows)
