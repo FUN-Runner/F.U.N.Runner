@@ -257,11 +257,14 @@ const TR = (() => {
       // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
       padScore: 200,
     },
-    // Hitting an armoured obstacle. Speed drops to speedShare of cruise and
-    // climbs back over about `recovery` seconds. Lesser hits only dip.
+    // Crashes. Hitting an armoured obstacle drops speed to speedShare of
+    // cruise, and it climbs back over about `recovery` seconds. A gate is a
+    // medium crash. Lesser hits only dip the speed.
     crash: {
       speedShare: 0.3,
       recovery: 5,
+      gateSpeedShare: 0.5,
+      gateRecovery: 2.5,
     },
     score: {
       star: 50, // points per star, times the chain multiplier
@@ -332,7 +335,6 @@ const TR = (() => {
       wall: 8,
       wallSlow: 0.83,
       gate: 25,
-      gateSlow: 0.58,
       obstacle: 24, // drones and plain blocks
       armored: 34,
       obstacleSlow: 0.6,
@@ -1329,6 +1331,7 @@ const TR = (() => {
         tube: false,
         roll: 0,
         crash: 0,
+        crashAccel: 0,
         boostChain: 0,
         sx: 0,
         sy: RS,
@@ -1550,8 +1553,10 @@ const TR = (() => {
       p.armor = Math.max(0, p.armor - d);
       if (o.kind === "armored") {
         // A hard stop, and a slow climb back to speed.
-        p.v = Math.min(p.v, T.crash.speedShare * this.stat.speed);
-        p.crash = T.crash.recovery;
+        this.crash(T.crash.speedShare, T.crash.recovery);
+      } else if (o.kind === "gate") {
+        // A medium stop.
+        this.crash(T.crash.gateSpeedShare, T.crash.gateRecovery);
       } else p.v *= slow;
       this.chain = 0;
       this.flash = 0.35;
@@ -1564,6 +1569,15 @@ const TR = (() => {
         this.time = Math.max(0, this.time - T.damage.breachTime);
         this.say("HULL BREACH  -" + T.damage.breachTime + " SEC", "warning");
       }
+    }
+    // Drop to `share` of cruise speed and hold acceleration down so that the
+    // climb back takes about `recovery` seconds.
+    crash(share, recovery) {
+      const p = this.p,
+        cruise = this.stat.speed;
+      p.v = Math.min(p.v, share * cruise);
+      p.crash = recovery;
+      p.crashAccel = ((1 - share) * cruise) / recovery;
     }
     destroy(o, force = false) {
       if (o.dead) return;
@@ -1972,7 +1986,7 @@ const TR = (() => {
       if (boosted)
         accel = Math.max(accel, ((B.multiplier - 1) * s.speed) / B.ramp);
       else if (p.crash > 0) {
-        accel = ((1 - T.crash.speedShare) * s.speed) / T.crash.recovery;
+        accel = p.crashAccel;
         p.crash = p.v >= s.speed ? 0 : p.crash - dt;
       }
       if (boosted) p.crash = 0;
@@ -2090,7 +2104,7 @@ const TR = (() => {
                     p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
                   ) > o.gap;
               if (same && outside && p.h < T.radius.gateClearHeight) {
-                this.damage(o, T.damage.gate, T.damage.gateSlow);
+                this.damage(o, T.damage.gate);
               } else this.score += 100;
             }
             break;

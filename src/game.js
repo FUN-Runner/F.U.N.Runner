@@ -115,6 +115,7 @@
         tube: false,
         roll: 0,
         crash: 0,
+        crashAccel: 0,
         boostChain: 0,
         sx: 0,
         sy: RS,
@@ -336,8 +337,10 @@
       p.armor = Math.max(0, p.armor - d);
       if (o.kind === "armored") {
         // A hard stop, and a slow climb back to speed.
-        p.v = Math.min(p.v, T.crash.speedShare * this.stat.speed);
-        p.crash = T.crash.recovery;
+        this.crash(T.crash.speedShare, T.crash.recovery);
+      } else if (o.kind === "gate") {
+        // A medium stop.
+        this.crash(T.crash.gateSpeedShare, T.crash.gateRecovery);
       } else p.v *= slow;
       this.chain = 0;
       this.flash = 0.35;
@@ -350,6 +353,15 @@
         this.time = Math.max(0, this.time - T.damage.breachTime);
         this.say("HULL BREACH  -" + T.damage.breachTime + " SEC", "warning");
       }
+    }
+    // Drop to `share` of cruise speed and hold acceleration down so that the
+    // climb back takes about `recovery` seconds.
+    crash(share, recovery) {
+      const p = this.p,
+        cruise = this.stat.speed;
+      p.v = Math.min(p.v, share * cruise);
+      p.crash = recovery;
+      p.crashAccel = ((1 - share) * cruise) / recovery;
     }
     destroy(o, force = false) {
       if (o.dead) return;
@@ -758,7 +770,7 @@
       if (boosted)
         accel = Math.max(accel, ((B.multiplier - 1) * s.speed) / B.ramp);
       else if (p.crash > 0) {
-        accel = ((1 - T.crash.speedShare) * s.speed) / T.crash.recovery;
+        accel = p.crashAccel;
         p.crash = p.v >= s.speed ? 0 : p.crash - dt;
       }
       if (boosted) p.crash = 0;
@@ -876,7 +888,7 @@
                     p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
                   ) > o.gap;
               if (same && outside && p.h < T.radius.gateClearHeight) {
-                this.damage(o, T.damage.gate, T.damage.gateSlow);
+                this.damage(o, T.damage.gate);
               } else this.score += 100;
             }
             break;

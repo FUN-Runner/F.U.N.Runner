@@ -256,11 +256,14 @@ const TR = (() => {
       // Pads taken in one unbroken boost score padScore x 1, x 2, x 3 ...
       padScore: 200,
     },
-    // Hitting an armoured obstacle. Speed drops to speedShare of cruise and
-    // climbs back over about `recovery` seconds. Lesser hits only dip.
+    // Crashes. Hitting an armoured obstacle drops speed to speedShare of
+    // cruise, and it climbs back over about `recovery` seconds. A gate is a
+    // medium crash. Lesser hits only dip the speed.
     crash: {
       speedShare: 0.3,
       recovery: 5,
+      gateSpeedShare: 0.5,
+      gateRecovery: 2.5,
     },
     score: {
       star: 50, // points per star, times the chain multiplier
@@ -331,7 +334,6 @@ const TR = (() => {
       wall: 8,
       wallSlow: 0.83,
       gate: 25,
-      gateSlow: 0.58,
       obstacle: 24, // drones and plain blocks
       armored: 34,
       obstacleSlow: 0.6,

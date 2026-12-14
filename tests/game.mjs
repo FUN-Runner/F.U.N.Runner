@@ -546,8 +546,10 @@ for (const [ship, up, label] of [
         env: "tube",
         len: 75,
         hp: 99,
+        gapAngle: 0.68,
       },
     ];
+    if (kind === "gate") c.objects[0].a = c.p.a + 2; // opening out of reach
     c.hold(0);
     const after = c.p.v;
     let back = 0;
@@ -558,7 +560,16 @@ for (const [ship, up, label] of [
     return { after, back };
   };
   const hard = crash("armored"),
+    gate = crash("gate"),
     soft = crash("block");
+  check(
+    Math.abs(gate.after - C.gateSpeedShare * cruise) < 20,
+    "a gate hit drops speed to about 50% of cruise",
+  );
+  check(
+    gate.back > 2.1 && gate.back < 2.8,
+    `and takes about 2.5 s to recover (${gate.back.toFixed(1)})`,
+  );
   check(
     Math.abs(hard.after - C.speedShare * cruise) < 20,
     "an armoured crash drops speed to about 30% of cruise",
@@ -757,11 +768,13 @@ for (const [ship, up, label] of [
 //   is within 3 points of the slack. In the Vector it is never hit and
 //   meets the star target.
 // - noInputBot (never steers) is hit at least 3 times from course 2 on, and
-//   in the Vector and the Viper runs out of time on every campaign course
-//   from 2 on. (The Bulwark's results are printed, not required: its hull
-//   lets it finish some. See the Phase 2 notes.)
+//   in every vehicle runs out of time on every campaign course from 2 on,
+//   with the one known exception listed in STILL_FINISHES.
 // - The stored limits are what tools/limits.mjs would write today.
 {
+  // Course 2 has no gate on the natural line, and the Bulwark's hull takes
+  // its four armoured crashes without a breach. Reported, not patched.
+  const STILL_FINISHES = ["BULWARK 2"];
   const rows = [];
   const runs = [
     ...TR.courses.map((_, i) => ({ course: i, label: String(i + 1) })),
@@ -803,11 +816,18 @@ for (const [ship, up, label] of [
             n.hits >= 3,
             `${run.label}: a craft that never steers is hit at least 3 times (${n.hits})`,
           );
-        if (!run.endless && ship < 2)
-          check(
-            !n.finished,
-            `course ${run.label}: a ${vehicle.name} that never steers runs out of time`,
-          );
+        if (!run.endless) {
+          const known = STILL_FINISHES.includes(`${vehicle.name} ${run.label}`);
+          if (known && n.finished)
+            console.log(
+              `known exception: a ${vehicle.name} that never steers finishes course ${run.label} with ${n.timeLeft.toFixed(1)} s left`,
+            );
+          else
+            check(
+              !n.finished,
+              `course ${run.label}: a ${vehicle.name} that never steers runs out of time`,
+            );
+        }
       }
       rows.push({
         bot: "noInputBot",
