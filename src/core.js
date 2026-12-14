@@ -242,10 +242,25 @@ const TR = (() => {
       brake: 850, // u/s^2 the craft can lose when above its target speed
     },
     boost: {
+      // A boosted craft destroys drones and plain blocks on contact. Armoured
+      // blocks and gates still hit it, and end the boost, unless this is true.
+      passesBarriers: false,
       duration: 2.1, // s, times the ship boost factor
       multiplier: 1.65, // times top speed
       accel: 2200, // u/s^2 while boosted
       score: 100,
+    },
+    score: {
+      star: 50, // points per star, times the chain multiplier
+      // The multiplier rises by one for every chainStep stars collected
+      // without a miss or a hit, up to chainMax extra. Tuned for single
+      // stars a couple of seconds apart.
+      chainStep: 3,
+      chainMax: 3,
+    },
+    medal: {
+      goldTimeLeft: 3, // s left on the clock, with the star target met
+      silverShare: 0.6, // share of the star target
     },
     damage: {
       invulnerable: 0.75, // s of immunity after a hit
@@ -315,22 +330,27 @@ const TR = (() => {
       boostPad: { len: 180, width: 35 },
       gateGap: 0.46, // half-width of a gate opening, in lane units
       block: { len: 75, width: 23 },
-      // The hands-off line must not be the safe line. Every onLineEvery-th
-      // tunnel obstacle or gate blocks the natural line, unless stars lead
-      // straight into it. A gate then has its opening gateOffLine rad clear of
-      // the line.
+      // The hands-off line must not be the safe line: every onLineEvery-th
+      // tunnel obstacle or gate blocks the natural line. A gate on the line has
+      // its opening gateOffLine rad clear of it.
       onLineEvery: 2,
-      onLineClearance: 75, // u kept between an on-line obstacle and any star
       gateOffLine: 0.3,
-      // Every starRunOffsetEvery-th tunnel star run is shifted off the natural
-      // line by starRunOffsetMin..Max rad, above or below it.
-      starRunOffsetEvery: 3,
-      starRunOffsetMin: 0.44, // 25 degrees
-      starRunOffsetMax: 0.7, // 40 degrees
-      // A tunnel boost pad is never closer to the natural line than this, so
-      // a craft that never steers gets no free boosts. A star run that leads
-      // to a moved pad moves with it.
-      padOffLine: 0.65, // rad
+      // Tunnel boost pads sit near the natural line: their authored lane
+      // counts for only this share of laneOffset.
+      padLaneShare: 0.3,
+      // Stars. Courses marked `rows` keep their authored rows. All others get
+      // single stars, one every starGapMin..starGapMax seconds of cruise
+      // (the reference shows a median of 1.7 s), on the natural line in
+      // tunnels. A star never sits where it would lead into an obstacle: it
+      // moves starHazardRoom rad (tunnel) or starHazardLanes (road) aside,
+      // or into a gate's opening, and so marks the way past.
+      starGapMin: 1.2,
+      starGapMax: 2.8,
+      starHazardRoom: 0.9,
+      starHazardLanes: 0.55,
+      // The star target is this share of a course's stars (the reference's
+      // targets are about 0.9 of what the better of two expert runs collected).
+      starTargetShare: 0.85,
     },
   };
   const safeWrite = (key, val) => {

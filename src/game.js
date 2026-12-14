@@ -266,11 +266,16 @@
     }
     damage(o, d, slow = T.damage.defaultSlow) {
       const p = this.p;
-      if (p.boost > 0) {
-        if (o.kind !== "wall") this.destroy(o, true);
+      // A boost rams through anything destructible. Armoured blocks and
+      // gates are solid: they hit a boosted craft too, and end its boost.
+      const solid =
+        (o.kind === "armored" || o.kind === "gate") && !T.boost.passesBarriers;
+      if (p.boost > 0 && !solid) {
+        if (o.kind !== "wall" && o.kind !== "gate") this.destroy(o, true);
         return;
       }
       if (p.inv > 0) return;
+      p.boost = 0;
       p.inv = T.damage.invulnerable;
       p.armor = Math.max(0, p.armor - d);
       p.v *= slow;
@@ -342,9 +347,9 @@
         bonus,
         earned,
         medal:
-          this.stars >= this.track.target && this.time >= 5
+          this.stars >= this.track.target && this.time >= T.medal.goldTimeLeft
             ? "GOLD"
-            : this.stars >= this.track.target * 0.65
+            : this.stars >= this.track.target * T.medal.silverShare
               ? "SILVER"
               : "BRONZE",
       };
@@ -600,7 +605,13 @@
               o.dead = true;
               this.stars++;
               this.chain++;
-              this.score += 50 * (1 + Math.min(3, Math.floor(this.chain / 8)));
+              this.score +=
+                T.score.star *
+                (1 +
+                  Math.min(
+                    T.score.chainMax,
+                    Math.floor(this.chain / T.score.chainStep),
+                  ));
               this.emit("star");
             }
             break;
@@ -638,8 +649,7 @@
                     p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
                   ) > o.gap;
               if (same && outside && p.h < T.radius.gateClearHeight) {
-                if (p.boost <= 0)
-                  this.damage(o, T.damage.gate, T.damage.gateSlow);
+                this.damage(o, T.damage.gate, T.damage.gateSlow);
               } else this.score += 100;
             }
             break;
@@ -653,7 +663,11 @@
               p.h < T.radius.obstacleClearHeight
             ) {
               o.used = true;
-              if (p.boost > 0) this.destroy(o, true);
+              if (
+                p.boost > 0 &&
+                (o.kind !== "armored" || T.boost.passesBarriers)
+              )
+                this.destroy(o, true);
               else {
                 this.damage(
                   o,

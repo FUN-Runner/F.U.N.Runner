@@ -141,6 +141,37 @@ Laser fire is a pair of yellow bolts from a gun on the craft, fired with the tri
 - **Placement:** green stars sit on the racing line, including high on the outside wall of bends, where the craft is carried ([A 13:15](https://youtu.be/U6CPtjyr19M?t=795), [A 18:00](https://youtu.be/U6CPtjyr19M?t=1080), [A 10:09](https://youtu.be/U6CPtjyr19M?t=609)). On straights and flats they are on the floor ([A 6:47](https://youtu.be/U6CPtjyr19M?t=407)).
 - **Shockwave marker:** a floating blue and white concentric disc, marked on the map as a ring ([A 9:35](https://youtu.be/U6CPtjyr19M?t=575), [A 5:19](https://youtu.be/U6CPtjyr19M?t=319)).
 
+## Star density
+
+Counted from the HUD star counter, read 30 times a second through two full runs (A and B). Each change of the counter is one star collected, so these are stars the players took, not every star on the track. The counts are within one or two of the totals the game shows at the end of a level, except that run A's level 13 reads low.
+
+- **Level 1** is the exception: long rows of red stars, about 0.17 s apart, 108 collected in run A and 125 in run B ([A 0:24](https://youtu.be/U6CPtjyr19M?t=24), [B 2:05](https://youtu.be/pU53Jwm_Rq8?t=125)).
+- **From level 3 on, stars are singles.** The median time between one star and the next is 1.7 s in both runs (middle half 1.2–2.8 s in A, 1.3–2.4 s in B). Under 1% of gaps are shorter than half a second ([A 2:05](https://youtu.be/U6CPtjyr19M?t=125), [A 10:06](https://youtu.be/U6CPtjyr19M?t=606)).
+- That is about 4 stars every 10 s, and 15 to 36 collected per level.
+- **Targets sit just under an expert's haul.** A level's target is typically 0.9 of what the better of the two runs collected (middle half 0.77–0.94). The total number of stars on a level is not shown anywhere, so the target's share of the true total is somewhat lower than that.
+- The star challenge (level 10) is denser: 73 and 71 collected against a target of 70, a star every 0.8 s ([A 10:06](https://youtu.be/U6CPtjyr19M?t=606)).
+
+| Level | Target | Collected, run A | Collected, run B |
+|--:|--:|--:|--:|
+| 3 | 11 | 18 | 24 |
+| 4 | 19 | 24 | 27 |
+| 6 | 28 | 24 | 31 |
+| 7 | 15 | 17 | 15 |
+| 8 | 19 | 20 | 21 |
+| 9 | 20 | 19 | 22 |
+| 11 | 22 | 34 | 21 |
+| 12 | 19 | 20 | 20 |
+| 13 | 21 | 15 | 22 |
+| 14 | 23 | 20 | 25 |
+| 15 | 20 | 22 | 22 |
+| 16 | 21 | 25 | 24 |
+| 17 | 36 | 29 | 36 |
+| 18 | 21 | 27 | 24 |
+| 19 | 16 | 15 | 21 |
+| 20 | 21 | 15 | 19 |
+| 21 | 20 | 20 | 20 |
+| 22 | 20 | 26 | 31 |
+
 ## Shockwave
 
 - **How you get one:** collect the level's star target and finish ([A 2:45](https://youtu.be/U6CPtjyr19M?t=165)), or drive through a shockwave marker ([A 5:19](https://youtu.be/U6CPtjyr19M?t=319)).

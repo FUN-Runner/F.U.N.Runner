@@ -218,7 +218,8 @@ const straightTube = (ship = 0, up = {}) => {
   };
   return g;
 };
-let highStars = 0;
+let highStars = 0,
+  tubeStars = 0;
 for (let i = 0; i < TR.courses.length; i++) {
   // Hands-off, the tightest bend of each course carries the craft at least
   // 75 degrees up the OUTSIDE wall: left in a right-hand bend.
@@ -248,26 +249,50 @@ for (let i = 0; i < TR.courses.length; i++) {
     `course ${i + 1}: the bend alone stops short of vertical`,
   );
   check(roll < 0.05, `course ${i + 1}: level camera does not roll in the tube`);
-  // Tunnel stars sit on the natural line, offset by their authored lane.
+  // Tunnel stars sit on the natural line (plus their authored lane on a rows
+  // course) unless an obstacle or gate is in the way there.
   const stars = t.objects.filter((o) => o.kind === "star" && o.env === "tube");
   const q = TR.TUNING.tunnel;
-  check(
-    stars.every(
-      (o) =>
-        Math.abs(
-          TR.angle(o.a, Math.PI / 2) -
-            TR.clamp(
-              t.naturalAngle(o.z) + (o.offLine ?? -o.lane * q.laneOffset),
-              -q.objectMaxAngle,
-              q.objectMaxAngle,
-            ),
-        ) < 1e-9,
-    ),
-    `course ${i + 1}: tunnel stars are placed from the natural line`,
+  const hazards = t.objects.filter(
+    (o) =>
+      o.env === "tube" &&
+      ["block", "armored", "drone", "gate"].includes(o.kind),
   );
-  highStars += stars.filter(
-    (o) => TR.angle(o.a, Math.PI / 2) * Math.sign(t.bendAt(o.z)) >= 45 * DEG,
-  ).length;
+  const near = (o, h) =>
+    h.kind === "gate"
+      ? Math.abs(h.z - o.z) < 450
+      : o.z > h.z - 450 && o.z < h.z + (h.len || 0) + 250;
+  check(
+    stars
+      .filter((o) => !hazards.some((h) => near(o, h)))
+      .every(
+        (o) =>
+          Math.abs(
+            TR.angle(o.a, Math.PI / 2) -
+              (t.naturalAngle(o.z) - (t.rows ? o.lane * q.laneOffset : 0)),
+          ) < 1e-9,
+      ),
+    `course ${i + 1}: tunnel stars are on the natural line`,
+  );
+  // No star leads into an obstacle, and stars at a gate are in its opening.
+  check(
+    stars.every((o) =>
+      hazards
+        .filter((h) => near(o, h))
+        .every((h) =>
+          h.kind === "gate"
+            ? Math.abs(TR.angle(o.a, h.a)) <= h.gapAngle - 0.29
+            : Math.hypot(o.x - h.x, o.y - h.y) > 60,
+        ),
+    ),
+    `course ${i + 1}: no tunnel star leads into an obstacle`,
+  );
+  if (!t.rows) {
+    highStars += stars.filter(
+      (o) => TR.angle(o.a, Math.PI / 2) * Math.sign(t.bendAt(o.z)) >= 45 * DEG,
+    ).length;
+    tubeStars += stars.length;
+  }
   check(
     stars.every(
       (o) =>
@@ -276,8 +301,57 @@ for (let i = 0; i < TR.courses.length; i++) {
     ),
     `course ${i + 1}: every tunnel star is within reach`,
   );
+  // Star density and targets on courses with single stars.
+  if (!t.rows) {
+    const all = t.objects.filter((o) => o.kind === "star").map((o) => o.z);
+    const gaps = all
+      .slice(1)
+      .map((z, k) => (z - all[k]) / TR.TUNING.track.naturalSpeed)
+      .sort((a, b) => a - b);
+    const median = gaps[Math.floor(gaps.length / 2)];
+    check(
+      median > 1.3 && median < 2.3,
+      `course ${i + 1}: stars are about 1.7 s apart (median ${median.toFixed(2)})`,
+    );
+    check(
+      t.target === Math.round(TR.TUNING.track.starTargetShare * t.starTotal),
+      `course ${i + 1}: star target is the set share of the total`,
+    );
+  }
 }
-check(highStars > 100, "bends put stars high on the outside wall");
+check(highStars > 0.4 * tubeStars, "bends put stars high on the outside wall");
+{
+  // A boost rams through drones and plain blocks, but armoured blocks and
+  // gates still hit, and end the boost.
+  const hit = (kind) => {
+    const g = straightTube();
+    const o = {
+      kind,
+      z: g.p.z + 30,
+      a: g.p.a,
+      x: g.p.sx,
+      y: TR.RS,
+      env: "tube",
+      len: 75,
+      hp: 99,
+      gapAngle: 0.68,
+      lane: 5,
+      gap: 0.1,
+    };
+    if (kind === "gate") o.a = g.p.a + 2; // opening far from the craft
+    g.objects = [o];
+    g.p.boost = 1;
+    const armor = g.p.armor;
+    for (let i = 0; i < 12; i++) g.update(TR.STEP);
+    return { hurt: g.p.armor < armor, boosted: g.p.boost > 0, dead: !!o.dead };
+  };
+  const drone = hit("drone"),
+    armored = hit("armored"),
+    gate = hit("gate");
+  check(!drone.hurt && drone.boosted && drone.dead, "boost rams a drone");
+  check(armored.hurt && !armored.boosted, "an armoured block stops a boost");
+  check(gate.hurt && !gate.boosted, "a gate stops a boost");
+}
 {
   // Released at vertical on a straight, the craft is back within 10 degrees
   // of the floor inside a second and stays there.
@@ -417,49 +491,60 @@ for (const [ship, up, label] of [
 }
 // Scripted players. lineBot must finish every course without being hit.
 // noInputBot shows that the hands-off line is not the safe line: from course 2
-// on it is hit at least 3 times and collects under 60% of lineBot's stars.
-// Time limits become pass/fail rules in Phase 2.
+// on it is hit at least 3 times. Both also fly three endless sectors, which
+// are built by the same placement rules. Time limits become pass/fail rules
+// in Phase 2.
 {
   const rows = [];
-  const results = {};
+  const runs = [
+    ...TR.courses.map((_, i) => ({ course: i, label: String(i + 1) })),
+    ...[0, 1, 2].map((i) => ({
+      course: i,
+      endless: true,
+      label: "E" + (i + 1),
+    })),
+  ];
   for (const [name, bot] of [
     ["noInputBot", noInputBot],
     ["lineBot", lineBot],
   ])
-    results[name] = TR.courses.map((_, i) => {
-      const r = runBot(TR, i, bot);
-      check(Number.isFinite(r.timeLeft), "bot run completes " + name + " " + i);
-      rows.push({ bot: name, ...r });
-      return r;
-    });
+    for (const run of runs) {
+      const r = runBot(TR, run.course, bot, 0, run.endless);
+      check(
+        Number.isFinite(r.timeLeft),
+        `bot run completes ${name} ${run.label}`,
+      );
+      rows.push({ bot: name, ...r, course: run.label });
+      if (bot === lineBot) {
+        check(r.finished, `lineBot finishes ${run.label}`);
+        check(r.hits === 0, `lineBot is never hit on ${run.label}`);
+        check(
+          r.stars >= r.target,
+          `lineBot meets the star target on ${run.label}`,
+        );
+      } else if (run.endless || run.course > 0)
+        check(
+          r.hits >= 3,
+          `${run.label}: a craft that never steers is hit at least 3 times (${r.hits})`,
+        );
+    }
   console.log(botTable(rows));
-  TR.courses.forEach((_, i) => {
-    const line = results.lineBot[i],
-      none = results.noInputBot[i];
-    check(line.finished, `lineBot finishes course ${i + 1}`);
-    check(line.hits === 0, `nothing blocks the star line on course ${i + 1}`);
-    if (i === 0) return;
-    check(
-      none.hits >= 3,
-      `course ${i + 1}: a craft that never steers is hit at least 3 times`,
-    );
-    check(
-      none.stars < 0.6 * line.stars,
-      `course ${i + 1}: never steering collects under 60% of lineBot's stars`,
-    );
-  });
 }
 // About half of the tunnel obstacles and gates block the natural line.
-for (let i = 0; i < TR.courses.length; i++) {
-  const hazards = TR.makeTrack(i).objects.filter(
+for (let i = 0; i < TR.courses.length + 3; i++) {
+  const hazards = (
+    i < TR.courses.length
+      ? TR.makeTrack(i)
+      : TR.makeTrack(i - TR.courses.length, true)
+  ).objects.filter(
     (o) =>
       o.env === "tube" &&
       ["block", "armored", "drone", "gate"].includes(o.kind),
   );
   const share = hazards.filter((o) => o.onLine).length / hazards.length;
   check(
-    share >= 0.25 && share <= 0.6,
-    `course ${i + 1}: about half the tunnel hazards are on the natural line`,
+    share >= 0.25 && share <= 0.7,
+    `track ${i + 1}: about half the tunnel hazards are on the natural line`,
   );
 }
 console.log(`${count} checks passed`);

@@ -12,11 +12,13 @@ export const noInputBot = () => ({ control: 0, fire: true });
 // steers round an obstacle or through a gate opening that is in its way, as
 // any player who can see the track would. With no star within LOOKAHEAD and
 // nothing to avoid it lets go and rides wherever the track puts it.
-const LOOKAHEAD = 900;
+const LOOKAHEAD = 1300;
 const HAZARD_AHEAD = 650; // u; how early it reacts to a tunnel hazard
 const HAZARD_ROOM = 0.8; // rad kept from the centre of a tunnel obstacle
 const GATE_MARGIN = 0.3; // rad kept inside the edge of a gate opening
 const HAZARDS = ["block", "armored", "drone", "gate"];
+const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
+const ROAD_GATE_MARGIN = 30; // u kept inside the edge of a road gate opening
 export const lineBot = (game) => {
   const p = game.p;
   const found = game.objects.find(
@@ -67,18 +69,50 @@ export const lineBot = (game) => {
       fire: true,
     };
   }
-  if (!star) return { control: 0, fire: true };
+  // On the road: head for the star, or hold position, but keep out of the
+  // way of obstacles and inside gate openings.
+  let targetX = star && star.env === "flat" ? star.x : null;
+  const half = game.track.roadProfile(p.z).w - 16;
+  const hazard = game.objects.find(
+    (o) =>
+      HAZARDS.includes(o.kind) &&
+      !o.dead &&
+      o.env === "flat" &&
+      o.z + (o.len || 0) > p.z - 20 &&
+      o.z < p.z + HAZARD_AHEAD,
+  );
+  if (hazard) {
+    const heading = targetX ?? p.sx;
+    if (hazard.kind === "gate") {
+      const room = hazard.gap * (half + 16 - 20) - ROAD_GATE_MARGIN;
+      if (Math.abs(heading - hazard.x) > room)
+        targetX = hazard.x + clamp(heading - hazard.x, -room, room);
+    } else if (
+      Math.abs(heading - hazard.x) < ROAD_ROOM ||
+      Math.abs(p.sx - hazard.x) < ROAD_ROOM ||
+      Math.sign(heading - hazard.x) !== Math.sign(p.sx - hazard.x)
+    ) {
+      let side = Math.sign(p.sx - hazard.x) || 1;
+      if (Math.abs(hazard.x + side * ROAD_ROOM) > half) side = -side;
+      targetX =
+        Math.sign(heading - hazard.x) === side &&
+        Math.abs(heading - hazard.x) >= ROAD_ROOM
+          ? heading
+          : hazard.x + side * ROAD_ROOM;
+    }
+  }
+  if (targetX === null) return { control: 0, fire: true };
   return {
-    control: clamp((star.x - p.sx) * 0.05 - p.vx * 0.004, -1, 1),
+    control: clamp((targetX - p.sx) * 0.05 - p.vx * 0.004, -1, 1),
     fire: true,
   };
 };
 
 // Play one campaign course from the start line with the given bot.
-export function runBot(TR, course, bot, ship = 0) {
+export function runBot(TR, course, bot, ship = 0, endless = false) {
   const game = new TR.Game();
   game.shipIndex = ship;
-  game.newRun(false);
+  game.newRun(endless);
   game.index = course;
   game.loadTrack();
   game.mode = "play";
@@ -94,7 +128,7 @@ export function runBot(TR, course, bot, ship = 0) {
     steps++;
   }
   return {
-    course: course + 1,
+    course: String(course + 1),
     name: game.track.name,
     finished: game.mode === "service",
     limit,

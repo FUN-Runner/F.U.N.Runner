@@ -29,6 +29,7 @@
   const courses = [
     {
       name: "TRAINING RUN",
+      rows: true, // the tutorial course keeps its star rows
       hint: "FOLLOW THE STARS. HIT THE BOOST PLATES.",
       theme: 0,
       time: 25,
@@ -107,7 +108,7 @@
         F(2400, -0.2),
       ],
       events: [
-        A(400, -0.5, 8),
+        A(400, -0.2, 8),
         D(1600, -0.2, 2),
         Q(2400, 0),
         A(3100, 0, 8, -0.6),
@@ -125,7 +126,7 @@
         B(14400, 0.3),
         A(15100, 0.3, 8, -0.3),
         C(16600),
-        A(17000, 0.4, 8),
+        A(17000, 0, 8),
       ],
     },
     {
@@ -520,134 +521,43 @@
       Q = TUNING.tunnel;
     const inTube = (z) =>
       z >= 0 && z < len - 100 && track.segAt(z).type === "tube";
-    // Pass 0: tunnel boost pads. One that would sit within padOffLine of the
-    // natural line is moved out to that distance: further the way it already
-    // leans, or toward the floor where that is out of reach.
-    const pads = [];
-    for (const [kind, z, lane] of def.events) {
-      if (kind !== "boost" || !inTube(z)) continue;
-      // Judge the line over the approach as well, so that stars leading to
-      // the pad can sit beside it all the way.
-      let natural = 0;
-      for (let at = z - 1400; at <= z; at += 100) {
-        const here = inTube(at) ? track.naturalAngle(at) : 0;
-        if (Math.abs(here) > Math.abs(natural)) natural = here;
-      }
-      const off = -lane * Q.laneOffset,
-        high = Math.abs(natural) > 0.5;
-      let move = 0;
-      if (Math.abs(off) < K.padOffLine || (high && off * natural > 0)) {
-        const side = high
-          ? -Math.sign(natural)
-          : Math.abs(off) > 0.1
-            ? Math.sign(off)
-            : pads.length % 2
-              ? 1
-              : -1;
-        move = side * Math.max(K.padOffLine, Math.abs(off)) - off;
-      }
-      pads.push({ z, lane, move });
-    }
-    // Pass 1: stars. Tunnel runs follow the natural line plus their authored
-    // lane, except "off-line" runs, which sit a fixed distance to one side of
-    // the line for their whole length so they take steering to collect:
-    // every run that leads to a moved pad (it goes where the pad went), and
-    // every starRunOffsetEvery-th of the rest.
-    const tubeStars = [];
-    let tubeRuns = 0,
-      shifted = 0;
-    for (const [kind, z, lane, n = 1, drift = 0] of def.events) {
-      if (kind !== "stars") continue;
-      const last = z + (n - 1) * K.starSpacing,
-        whole = inTube(z) && inTube(last);
-      const lanes = Array.from({ length: n }, (_, i) =>
-        clamp(lane + (drift * i) / Math.max(1, n - 1), -0.9, 0.9),
-      );
-      // side: +1 shifts toward the left wall, -1 toward the right.
-      let side = 0,
-        size = 0;
-      const pad =
-        whole &&
-        pads.find(
-          (p) =>
-            p.move &&
-            p.z > last &&
-            p.z < last + 1500 &&
-            Math.abs(p.lane - lanes[n - 1]) < 0.2,
-        );
-      if (pad) {
-        const off = -pad.lane * Q.laneOffset + pad.move;
-        side = Math.sign(off);
-        size = Math.abs(off);
-      } else if (whole && tubeRuns++ % K.starRunOffsetEvery === 1) {
-        const naturals = lanes.map((_, i) =>
-            track.naturalAngle(z + i * K.starSpacing),
-          ),
-          peak = naturals.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-        size = lerp(K.starRunOffsetMin, K.starRunOffsetMax, (shifted % 4) / 3);
-        // "Above" is further up the wall the bend pushes toward; it is used
-        // only where the whole run stays within reach. Where the line is
-        // near the floor, left and right alternate instead.
-        const up =
-            Math.abs(peak) > 0.15 ? Math.sign(peak) : shifted % 4 < 2 ? 1 : -1,
-          above =
-            shifted % 2 === 0 &&
-            Math.abs(peak) + size + 0.15 <= Q.objectMaxAngle;
-        side = above ? up : -up;
-        shifted++;
-      }
-      // If that side would put any star out of reach up the wall, use the
-      // floor side instead.
-      if (
-        side &&
-        lanes.some(
-          (l, i) =>
-            Math.abs(
-              track.naturalAngle(z + i * K.starSpacing) +
-                side * (size + 0.3 * Math.abs(l) * Q.laneOffset),
-            ) > Q.objectMaxAngle,
-        )
-      )
-        side = -side;
-      lanes.forEach((l, i) => {
-        const at = z + i * K.starSpacing;
-        // An off-line star keeps a little of its authored sway, always
-        // further from the line, never back toward it.
-        const off = side * (size + 0.3 * Math.abs(l) * Q.laneOffset);
-        const o = add(
-          "star",
-          at,
-          l,
-          side ? { offLine: off } : {},
-          side ? track.naturalAngle(at) + off : undefined,
-        );
-        if (o && o.env === "tube") tubeStars.push(o);
-      });
-    }
-    // Pass 2: everything else. Every onLineEvery-th tunnel obstacle or gate
-    // goes on the natural line, where a craft that never steers will meet it.
-    const starsNear = (z0, z1) =>
-      tubeStars.filter((o) => o.z >= z0 && o.z <= z1);
-    const clearOfStars = (z0, z1, theta) => {
-      const x = RS * Math.cos(PI / 2 + theta),
-        y = RS * Math.sin(PI / 2 + theta);
-      return starsNear(z0 - 350, z1 + 250).every(
-        (o) => Math.hypot(o.x - x, o.y - y) >= K.onLineClearance,
-      );
-    };
+    const HAZARDS = ["block", "armored", "drone", "gate"];
+    // Pass 1: everything except stars. Every onLineEvery-th tunnel obstacle
+    // or gate goes on the natural line, where a craft that never steers will
+    // meet it. Tunnel boost pads sit near the line.
     let hazards = 0,
       onLine = 0;
-    const wantsLine = (z) => inTube(z) && onLine * K.onLineEvery < ++hazards;
-    for (const [kind, z, lane, n = 1, drift = 0] of def.events) {
+    const wantsLine = (z) => {
+      if (!inTube(z) || onLine * K.onLineEvery >= ++hazards) return false;
+      onLine++;
+      return true;
+    };
+    // The arc of a jump taken at cruise speed: height above the road dz units
+    // past the end of a ramp, and how far the craft flies before landing.
+    const JUMP = TUNING.ramp,
+      launch = clamp(
+        K.naturalSpeed * JUMP.launchFactor + JUMP.launchBase,
+        JUMP.launchMin,
+        JUMP.launchMax,
+      ),
+      jumpHeight = (dz) => {
+        const t = dz / K.naturalSpeed;
+        return Math.max(
+          0,
+          K.ramp.height + launch * t - (JUMP.gravity / 2) * t * t,
+        );
+      },
+      jumpLength =
+        ((launch +
+          Math.sqrt(launch * launch + 2 * JUMP.gravity * K.ramp.height)) /
+          JUMP.gravity) *
+        K.naturalSpeed;
+    const jumps = []; // [from, to] stretches of road a jumping craft flies over
+    for (const [kind, z, lane, n = 1] of def.events) {
       if (kind === "stars") continue;
       if (kind === "drone") {
         const zs = Array.from({ length: n }, (_, i) => z + i * K.droneSpacing);
-        const line =
-          wantsLine(z) &&
-          zs.every(
-            (at) => inTube(at) && clearOfStars(at, at, track.naturalAngle(at)),
-          );
-        if (line) onLine++;
+        const line = zs.every(inTube) && wantsLine(z);
         zs.forEach((at, i) =>
           add(
             kind,
@@ -660,57 +570,51 @@
       } else if (kind === "ramp") {
         if (track.segAt(z).type === "flat") {
           add(kind, z, lane, { ...K.ramp });
-          for (let i = 0; i < 3; i++) {
+          // Stars along the jump: three on a rows course, otherwise one.
+          for (const i of def.rows ? [0, 1, 2] : [1]) {
             const dz = 240 + i * 160;
-            const speed = 1200,
-              t = dz / speed;
             add("star", z + K.ramp.len + dz, lane, {
-              y: RS - Math.max(18, 360 * t - 290 * t * t),
+              y: RS - jumpHeight(dz),
               air: true,
             });
           }
+          jumps.push([z - 100, z + K.ramp.len + jumpLength]);
         }
       } else if (kind === "checkpoint") {
         add(kind, z, 0, { seconds: n });
       } else if (kind === "boost") {
-        const pad = pads.find((p) => p.z === z && p.lane === lane);
         add(
           kind,
           z,
           lane,
           { ...K.boostPad },
-          pad && pad.move
-            ? track.naturalAngle(z) - lane * Q.laneOffset + pad.move
+          inTube(z)
+            ? track.naturalAngle(z) - lane * Q.laneOffset * K.padLaneShare
             : undefined,
         );
       } else if (kind === "gate") {
         // On the line means the barrier is: the opening sits to one side of
         // it, toward the floor where the line runs high.
         let theta;
-        if (wantsLine(z)) {
+        const line = wantsLine(z);
+        if (line) {
           const natural = track.naturalAngle(z),
             away = Q.gateGapAngle + K.gateOffLine,
-            first =
+            side =
               Math.abs(natural) > 0.5
                 ? -Math.sign(natural)
                 : hazards % 4 < 2
                   ? 1
                   : -1;
-          for (const side of [first, -first]) {
-            const centre = natural + side * away;
-            if (
-              Math.abs(centre) <= Q.objectMaxAngle &&
-              starsNear(z - 300, z + 300).every(
-                (o) =>
-                  Math.abs(TR.angle(o.a, PI / 2 + centre)) <=
-                  Q.gateGapAngle - 0.2,
-              )
-            ) {
-              theta = centre;
-              break;
-            }
-          }
-          if (theta !== undefined) onLine++;
+          theta = natural + side * away;
+        } else if (inTube(z)) {
+          // Keep an authored opening centred within reach of the craft.
+          const most = Q.objectMaxAngle - 0.25;
+          theta = clamp(
+            track.naturalAngle(z) - lane * Q.laneOffset,
+            -most,
+            most,
+          );
         }
         add(
           kind,
@@ -719,15 +623,12 @@
           {
             gap: K.gateGap,
             gapAngle: Q.gateGapAngle,
-            onLine: theta !== undefined,
+            onLine: line,
           },
           theta,
         );
       } else if (kind === "block" || kind === "armored") {
-        const line =
-          wantsLine(z) &&
-          clearOfStars(z, z + K.block.len, track.naturalAngle(z));
-        if (line) onLine++;
+        const line = wantsLine(z);
         add(
           kind,
           z,
@@ -737,6 +638,104 @@
         );
       } else add(kind, z, lane);
     }
+    // Pass 2: stars, placed last so that none leads into an obstacle.
+    const inWay = (o, z) =>
+      o.kind === "gate"
+        ? Math.abs(o.z - z) < 450
+        : z > o.z - 450 && z < o.z + (o.len || 0) + 250;
+    const tubeHazards = track.objects.filter(
+        (o) => o.env === "tube" && HAZARDS.includes(o.kind),
+      ),
+      roadHazards = track.objects.filter(
+        (o) => o.env === "flat" && HAZARDS.includes(o.kind),
+      );
+    // A tunnel star's angle from the floor, moved clear of obstacles and
+    // into gate openings.
+    const clearAngle = (z, theta) => {
+      for (const o of tubeHazards) {
+        if (!inWay(o, z)) continue;
+        const at = TR.angle(o.a, PI / 2),
+          off = TR.angle(PI / 2 + theta, o.a);
+        if (o.kind === "gate") {
+          const room = o.gapAngle - 0.3;
+          if (Math.abs(off) > room) theta = at + clamp(off, -room, room);
+        } else if (Math.abs(off) < K.starHazardRoom) {
+          // Pass on the side the star is already on, or the floor side if
+          // that would be out of reach or the star is dead ahead of it.
+          const floorSide = at > 0 ? -1 : 1;
+          let side = Math.abs(off) > 0.25 ? Math.sign(off) : floorSide;
+          if (Math.abs(at + side * K.starHazardRoom) > Q.objectMaxAngle)
+            side = floorSide;
+          theta = at + side * K.starHazardRoom;
+        }
+      }
+      return theta;
+    };
+    // The same for a road star's lane.
+    const clearLane = (z, lane) => {
+      for (const o of roadHazards) {
+        if (!inWay(o, z)) continue;
+        if (o.kind === "gate") {
+          const room = o.gap - 0.15;
+          lane = clamp(lane, o.lane - room, o.lane + room);
+        } else if (Math.abs(lane - o.lane) < K.starHazardLanes) {
+          let side = lane >= o.lane ? 1 : -1;
+          if (Math.abs(o.lane + side * K.starHazardLanes) > 0.9) side = -side;
+          lane = o.lane + side * K.starHazardLanes;
+        }
+      }
+      return clamp(lane, -0.9, 0.9);
+    };
+    // Is this tunnel angle safe at z: outside every obstacle's reach and
+    // inside every gate's opening?
+    const safeAngle = (z, theta) =>
+      tubeHazards.every((o) => {
+        if (!inWay(o, z)) return true;
+        const off = Math.abs(TR.angle(PI / 2 + theta, o.a));
+        return o.kind === "gate"
+          ? off <= o.gapAngle - 0.29
+          : off >= K.starHazardRoom - 0.01;
+      });
+    const star = (z, lane) => {
+      if (!inTube(z)) return add("star", z, clearLane(z, lane));
+      // Where two hazards crowd a spot and no angle suits both, leave it empty.
+      const theta = clearAngle(
+        z,
+        clearAngle(z, track.naturalAngle(z) - lane * Q.laneOffset),
+      );
+      return safeAngle(z, theta) ? add("star", z, lane, {}, theta) : null;
+    };
+    const rows = def.events
+      .filter((e) => e[0] === "stars")
+      .map(([, z, lane, n = 1, drift = 0]) => ({ z, lane, n, drift }));
+    const rowLane = (row, i) =>
+      clamp(row.lane + (row.drift * i) / Math.max(1, row.n - 1), -0.9, 0.9);
+    if (def.rows) {
+      for (const row of rows)
+        for (let i = 0; i < row.n; i++)
+          star(row.z + i * K.starSpacing, rowLane(row, i));
+    } else {
+      // Single stars. In tunnels they ride the natural line. On the road
+      // they follow the authored rows where there are any, and weave gently
+      // elsewhere.
+      const random = rng(4242 + index * 131 + (endless ? seed : 0));
+      for (let z = 500; z < len - 400;) {
+        let lane = 0;
+        if (!inTube(z)) {
+          const row = rows.find(
+            (r) => z > r.z - 400 && z < r.z + (r.n - 1) * K.starSpacing + 400,
+          );
+          lane = row
+            ? rowLane(row, clamp((z - row.z) / K.starSpacing, 0, row.n - 1))
+            : 0.4 * Math.sin(z / 1300 + index * 1.7);
+        }
+        // No ground stars under a jump: the ramp's own star rewards it.
+        if (!jumps.some(([from, to]) => z > from && z < to)) star(z, lane);
+        z +=
+          lerp(K.starGapMin, K.starGapMax, Math.pow(random(), 2)) *
+          K.naturalSpeed;
+      }
+    }
     for (let i = 1; i < segs.length; i++)
       if (segs[i].type !== segs[i - 1].type)
         track.objects.push({ kind: "arch", z: segs[i].z0, env: segs[i].type });
@@ -744,6 +743,9 @@
     track.objects.push({ kind: "servicepad", z: len + 210, env: "flat" });
     track.objects.sort((a, b) => a.z - b.z);
     track.starTotal = track.objects.filter((o) => o.kind === "star").length;
+    // Courses with single stars take their target from the star count.
+    if (!def.rows)
+      track.target = Math.round(K.starTargetShare * track.starTotal);
     return track;
   }
   Object.assign(TR, { courses, makeTrack });
