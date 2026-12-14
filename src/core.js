@@ -498,7 +498,10 @@ const TR = (() => {
     track: {
       naturalSpeed: 1200, // u/s; the cruise speed the natural line is flown at
       portalBlend: 650, // u over which a road blends into a tunnel mouth
-      starSpacing: 132, // u between stars in a row
+      starSpacing: 132, // u over which an authored row's drift is spread
+      // On a course of star rows (course 1), the stars of a row are this
+      // many seconds apart at naturalSpeed: 204 u.
+      rowStarSeconds: 0.17,
       droneSpacing: 210,
       ramp: { len: 155, width: 38, height: 34 },
       boostPad: { len: 180, width: 35 },

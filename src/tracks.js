@@ -123,7 +123,7 @@
         B(4050, 0.55),
         A(4700, 0.55, 8, -0.55),
         O(5700, -0.85),
-        A(7000, 0, 6),
+        A(6780, 0, 6), // ends 100 u short of the ramp
         J(7900, 0),
         D(8900, 0.7),
         A(9500, 0, 8, -0.5),
@@ -131,7 +131,7 @@
         O(11500, 0.65),
         A(12000, -0.4, 7, 0.4),
         Q(13700, 0),
-        A(14500, 0, 7),
+        A(14300, 0, 7), // ends before the finish
       ],
     },
     {
@@ -974,9 +974,9 @@
     const rowLane = (row, i) =>
       clamp(row.lane + (row.drift * i) / Math.max(1, row.n - 1), -0.9, 0.9);
     if (def.rows) {
+      const gap = K.rowStarSeconds * K.naturalSpeed;
       for (const row of rows)
-        for (let i = 0; i < row.n; i++)
-          star(row.z + i * K.starSpacing, rowLane(row, i));
+        for (let i = 0; i < row.n; i++) star(row.z + i * gap, rowLane(row, i));
     } else {
       // Single stars. In tunnels they ride the natural line. On the road
       // they follow the authored rows where there are any, and weave gently

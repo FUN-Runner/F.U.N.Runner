@@ -1628,6 +1628,54 @@ for (const [ship, up, label] of [
     "at 1.5 s the wave does no harm and its ring is still drawn, fading",
   );
 }
+// 11. Course 1's star rows: the stars of a row are 0.17 s apart at cruise.
+{
+  const K = TR.TUNING.track;
+  const t = TR.makeTrack(0);
+  const gap = K.rowStarSeconds * K.naturalSpeed;
+  check(
+    K.rowStarSeconds === 0.17 && Math.abs(gap - 204) < 1e-9,
+    "0.17 s at cruise is 204 u",
+  );
+  const ground = t.objects
+    .filter((o) => o.kind === "star" && !o.air)
+    .map((o) => o.z);
+  // Split into rows wherever the gap is longer than a row's own spacing.
+  const rows = [];
+  for (const z of ground)
+    if (rows.length && z - rows.at(-1).at(-1) < gap * 1.5) rows.at(-1).push(z);
+    else rows.push([z]);
+  const authored = TR.courses[0].events.filter((e) => e[0] === "stars");
+  const laps = rows.length / authored.length;
+  check(
+    laps === 4 &&
+      rows.every((r, i) => r.length === authored[i % authored.length][3]),
+    `all ${rows.length} rows are there, each with every one of its stars`,
+  );
+  check(
+    rows.every((r) =>
+      r.every((z, i) => !i || Math.abs(z - r[i - 1] - gap) < 1e-6),
+    ),
+    "within a row the stars are 0.17 s apart at cruise",
+  );
+  const ramps = t.objects.filter((o) => o.kind === "ramp");
+  check(
+    ramps.length > 0 &&
+      ground.every(
+        (z) => !ramps.some((r) => z > r.z - 50 && z < r.z + K.ramp.len),
+      ) &&
+      ground.every((z) => z < t.len - 200),
+    "no row runs onto a ramp or into the finish",
+  );
+  // Later courses keep their single stars.
+  const later = TR.makeTrack(2)
+    .objects.filter((o) => o.kind === "star")
+    .map((o) => o.z);
+  check(
+    later.every((z, i) => !i || z - later[i - 1] > gap * 2),
+    "courses with single stars are not affected",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
