@@ -8,6 +8,7 @@ An original, dependency-free browser game inspired by the 1989 polygon arcade ra
 Open `index.html` in a desktop browser, or serve this directory with `python -m http.server 8000` and open `http://localhost:8000`. No external assets or packages are required. The standalone HTML contains the entire game.
 
 - Arrow keys or A/D: steer. Forward acceleration is automatic.
+- Gamepad: left stick or d-pad steers (the stick is analog), A fires and confirms, X fires a shockwave, B goes back, Start pauses.
 - Space or Z / left mouse button: fire.
 - X or Shift / right mouse button: use a shockwave.
 - Enter / arrow keys or click: menus and service selections.
@@ -46,6 +47,13 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 ## Content (Phase 3)
 - Traffic moves. Drones and armoured vehicles drive along the track at half and 0.4 of the craft's cruise speed, each within its own stretch of tunnel or road, so the craft overtakes them. Plain blocks are debris and stay put. Stars step aside where traffic is overtaken.
 - Flying attackers hover over some stretches of road from course 3 (endless sector 2). They run ahead of the craft and fire slow shots along the road at where it was. A shot costs hull and nothing else; stepping aside dodges it, a boost shrugs it off, and lasers bring the flyer down for a kill.
+
+## Speed feel and input
+- Speed reads faster without being faster: the view widens as the craft speeds up (clearly so in a boost), dashes and rings fixed to the track stream past, speed lines gather at the edge of the view, and the exhaust lengthens. Obstacles are drawn no smaller than before at cruise and at full boost; a test checks it.
+- Options has a Reduced motion switch, saved with the others: fixed zoom, no shake, no speed lines.
+- Steering is a float from -1 to 1 throughout. Keys give the ends; a gamepad stick gives anything between, with a deadzone of 0.12 (`TUNING.input`).
+- While a boost chain is live the HUD shows the chain count, the next pad's score and the boost left.
+- `node tools/vehicles.mjs` prints how the vehicles differ (climb, fall-back, road, speed, boost, crash recovery) and flags handling measures where two are within 15%. Any tunnel or road tuning number can be tried without saving, for example `--handlingPower=0.6`.
 
 ## v0.3 changes
 - Closed octagonal transport bodies, raised cockpits, integrated fenders, turret mounts and dithered contact shadows. Shared mesh retains all bolt-on parts and pit animations.
