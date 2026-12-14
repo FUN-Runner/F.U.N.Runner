@@ -286,15 +286,24 @@ const TR = (() => {
       maxCharges: 5,
     },
     camera: {
+      // The craft's size on screen comes from these alone; collision and
+      // pickup radii are in track units and do not change with them. At 148
+      // the Vector spans about a third of the screen width, as measured from
+      // the reference footage.
+      distance: 148, // u from the camera to the craft
+      focal: 415, // px; projection scale
+      boostFocal: 355, // px while boosted (a wider view)
       rollRate: 7, // 1/s follow rates
       flatRoll: 0.45, // share of the craft's bank the camera rolls on flats
       sideRate: 9,
-      sideFollow: 0.82, // share of the craft's sideways position followed
+      // Share of the craft's sideways position followed on the road. At 0.7 a
+      // craft at the rail sits about 0.18 of the screen width off centre.
+      sideFollow: 0.7,
       liftRate: 6,
       liftFollow: 0.5, // share of jump height followed
       // With a level camera the view shifts toward the craft in a tube by
       // these shares of its sideways position and its height above the floor.
-      tubeSideFollow: 0.4,
+      tubeSideFollow: 0.47,
       tubeLiftFollow: 0.65,
     },
     track: {

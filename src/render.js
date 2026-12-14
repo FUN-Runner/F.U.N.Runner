@@ -1,5 +1,6 @@
 (() => {
   const { W, H, PI, TAU, R, RS, clamp, lerp, SHIPS, UPGRADES } = TR;
+  const CAM = TR.TUNING.camera;
   const glyphs = {
     A: "01110/10001/10001/11111/10001/10001/10001",
     B: "11110/10001/10001/11110/10001/10001/11110",
@@ -349,7 +350,7 @@
       this.game = game;
       this.service =
         game.mode === "service" ? TR.smooth(game.serviceT / 1.35) : 0;
-      this.camZ = p.z - 155;
+      this.camZ = p.z - CAM.distance;
       this.cam = t.path(this.camZ);
       this.roll = game.camRoll * (1 - this.service);
       this.c = Math.cos(this.roll);
@@ -358,13 +359,13 @@
       this.camY = 48 - game.camLift;
       this.shx = game.shake * Math.sin(game.clock * 78) * (1 - this.service);
       this.shy = game.shake * Math.cos(game.clock * 93) * (1 - this.service);
-      this.f = p.boost > 0 ? 355 : 415;
+      this.f = p.boost > 0 ? CAM.boostFocal : CAM.focal;
       this.target = t.path(p.z);
       this.serviceZ = p.z;
       this.pitch = this.service * 1.4;
       this.cp = Math.cos(this.pitch);
       this.sp = Math.sin(this.pitch);
-      this.distance = lerp(155, 260, this.service);
+      this.distance = lerp(CAM.distance, 260, this.service);
       this.targetX = lerp(p.sx, 0, this.service);
       this.targetY = lerp(p.sy, RS, this.service);
     }
@@ -379,18 +380,18 @@
           Y = q.y - this.target.y - this.target.dy * dz + y - this.targetY;
         const depth = this.distance + this.cp * dz + this.sp * Y;
         if (depth < 22) return null;
-        const k = 415 / depth,
+        const k = CAM.focal / depth,
           px = lerp(320, 181, this.service) + X * k,
           py =
             lerp(
-              165 + ((this.game.p.sy - this.camY) * 415) / 155,
+              165 + ((this.game.p.sy - this.camY) * CAM.focal) / CAM.distance,
               208,
               this.service,
             ) +
             (this.cp * Y - this.sp * dz) * k;
         if (this.service >= 0.999) return [px, py, k, depth];
         if (d < 24) return [px, py, k, depth];
-        const old = 415 / d;
+        const old = CAM.focal / d;
         return [
           lerp(
             320 + (xx * this.c - yy * this.s - this.camX) * old,
@@ -448,7 +449,9 @@
           );
         }
     }
-    vehicle(game) {
+    // Every face of the craft with its projected corners, turned to the
+    // surface it rides. Needs setCamera first.
+    craftFaces(game) {
       const p = game.p,
         a = this.service
           ? lerp(p.bank, 0, this.service)
@@ -456,18 +459,36 @@
         c = Math.cos(a),
         s = Math.sin(a),
         x = lerp(p.sx, 0, this.service),
-        y = lerp(p.sy, RS, this.service),
-        faces = [];
-      for (const f of TR.mesh(
+        y = lerp(p.sy, RS, this.service);
+      return TR.mesh(
         game.ship,
         game.up,
         game.install,
         game.clock,
         p.boost > 0,
-      )) {
-        const v = f.p.map(([X, Y, Z]) =>
+      ).map((f) => [
+        f,
+        f.p.map(([X, Y, Z]) =>
           this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c),
-        );
+        ),
+      ]);
+    }
+    // The craft's bounding box on screen: [left, top, right, bottom].
+    craftBounds(game) {
+      this.setCamera(game);
+      const pts = this.craftFaces(game).flatMap(([, v]) => v);
+      if (pts.some((q) => !q)) return null;
+      return [
+        Math.min(...pts.map((q) => q[0])),
+        Math.min(...pts.map((q) => q[1])),
+        Math.max(...pts.map((q) => q[0])),
+        Math.max(...pts.map((q) => q[1])),
+      ];
+    }
+    vehicle(game) {
+      const p = game.p,
+        faces = [];
+      for (const [f, v] of this.craftFaces(game)) {
         if (v.some((q) => !q)) continue;
         faces.push({
           p: v.flatMap((q) => q.slice(0, 2)),

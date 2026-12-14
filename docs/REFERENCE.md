@@ -80,6 +80,22 @@ A flat-to-tunnel change is continuous: the road narrows into the tube's floor st
 - **Camera:** it does not roll. The floor strip stays at the bottom of the screen while the craft moves round the tube and turns with the surface, so on a wall it is drawn sideways near the screen edge. The view turns toward the bend ([A 1:12](https://youtu.be/U6CPtjyr19M?t=72), [A 18:00](https://youtu.be/U6CPtjyr19M?t=1080), [D 5:13](https://youtu.be/dlgpj6fZQ4U?t=313)).
 - **Flats:** the craft slides left and right across the road, and the camera follows only partly, so the craft moves well off centre ([A 0:25](https://youtu.be/U6CPtjyr19M?t=25), [A 0:26](https://youtu.be/U6CPtjyr19M?t=26)).
 
+## Craft size and position on screen
+
+Measured on run A at 5 frames per second over about 150 s of play, from the extent of the craft's red body and wings. Widths are fractions of the screen width; positions are the craft's centre. The grey wing tips add roughly a tenth to the width and are not counted.
+
+| Situation | Width | Centre, across | Centre, down the play area | Samples | Where |
+|---|--:|--:|--:|--:|---|
+| Wide flats, level | 0.34 (0.30–0.35) | 0.35–0.69, usually 0.46–0.53 | 0.85 | 358 | [A 3:10](https://youtu.be/U6CPtjyr19M?t=190), [A 18:20](https://youtu.be/U6CPtjyr19M?t=1100), [A 10:29](https://youtu.be/U6CPtjyr19M?t=629) |
+| Tube, on the floor | 0.34 (0.30–0.35) | 0.32–0.67, usually 0.48–0.52 | 0.84 | 296 | [A 3:28](https://youtu.be/U6CPtjyr19M?t=208), [A 10:03](https://youtu.be/U6CPtjyr19M?t=603), [A 14:15](https://youtu.be/U6CPtjyr19M?t=855) |
+| Tube, 30–60° up a wall | 0.31 (0.26–0.33) | 0.32 or 0.65 | 0.70 | 114 | [A 10:48](https://youtu.be/U6CPtjyr19M?t=648), [A 14:07](https://youtu.be/U6CPtjyr19M?t=847) |
+| Tube, 60–90° up a wall | 0.29 (0.25–0.31) | 0.32 or 0.69 | 0.49 | 76 | [A 18:00](https://youtu.be/U6CPtjyr19M?t=1080), [A 14:08](https://youtu.be/U6CPtjyr19M?t=848) |
+
+- The craft is the same apparent size on flats and on a tube floor, about a third of the screen wide, and a little smaller on a wall.
+- **Off centre on flats:** the craft's centre ranges about 0.17 of the screen width either side of the middle (2nd to 98th percentile 0.35–0.69). The camera follows only part of the sideways movement.
+- **On a wall** the craft sits about 0.19 of the screen width from the middle and rises to mid-height.
+- The play area here is the screen above the bottom HUD strip.
+
 ## Speed
 
 | State | MPH | Source |

@@ -3,7 +3,7 @@ import vm from "node:vm";
 import assert from "node:assert/strict";
 import { noInputBot, lineBot, runBot, botTable } from "./bots.mjs";
 const context = vm.createContext({ console });
-for (const n of ["core", "tracks", "game", "vehicle"])
+for (const n of ["core", "tracks", "game", "vehicle", "render"])
   vm.runInContext(fs.readFileSync(`src/${n}.js`, "utf8"), context);
 const TR = vm.runInContext("TR", context);
 let count = 0;
@@ -356,6 +356,64 @@ for (const [ship, up, label] of [
     "camRollFactor 1 rolls the camera with the craft",
   );
   TR.TUNING.camRollFactor = saved;
+}
+// The craft stays fully on screen, between the HUD bars, at both road rails
+// and at the highest wall angles, for every vehicle.
+{
+  const renderer = new TR.Renderer({ getContext: () => ({}) });
+  const VIEW = { left: 0, top: 36, right: TR.W, bottom: 350 };
+  const onScreen = (g, label) => {
+    const b = renderer.craftBounds(g);
+    check(
+      b &&
+        b[0] >= VIEW.left &&
+        b[1] >= VIEW.top &&
+        b[2] <= VIEW.right &&
+        b[3] <= VIEW.bottom,
+      `${label}: craft fully on screen (bounds ${b && b.map(Math.round)})`,
+    );
+  };
+  TR.SHIPS.forEach((ship, index) => {
+    for (const side of [-1, 1]) {
+      // Held against a rail on the narrowest road of the campaign.
+      const g = clearCourse(2, index);
+      const road = g.track.segs
+        .filter((s) => s.type === "flat")
+        .reduce((a, b) => (b.w < a.w ? b : a));
+      const z = (road.z0 + road.z1) / 2;
+      for (let i = 0; i < 240; i++) {
+        Object.assign(g.p, { z, v: g.stat.speed, tube: false });
+        g.time = 99;
+        g.update(TR.STEP, side);
+      }
+      g.p.z = z;
+      check(
+        Math.abs(
+          Math.abs(g.p.x) -
+            (g.track.roadProfile(z).w - TR.TUNING.flat.wallMargin),
+        ) < 1,
+        `${ship.name}: reached the rail`,
+      );
+      onScreen(g, `${ship.name} at the ${side < 0 ? "left" : "right"} rail`);
+      // Held on the wall: where a bend alone carries it, and at vertical.
+      for (const theta of [TR.TUNING.tunnel.naturalMaxAngle, Math.PI / 2]) {
+        const t = straightTube(index);
+        for (let i = 0; i < 240; i++) {
+          Object.assign(t.p, { a: Math.PI / 2 + side * theta, w: 0 });
+          t.hold(0);
+        }
+        Object.assign(t.p, {
+          a: Math.PI / 2 + side * theta,
+          sx: TR.RS * Math.cos(Math.PI / 2 + side * theta),
+          sy: TR.RS * Math.sin(Math.PI / 2 + side * theta),
+        });
+        onScreen(
+          t,
+          `${ship.name} ${Math.round(theta / DEG)} degrees up the ${side > 0 ? "left" : "right"} wall`,
+        );
+      }
+    }
+  });
 }
 // Scripted players. lineBot must finish every course without being hit.
 // noInputBot shows that the hands-off line is not the safe line: from course 2
