@@ -159,6 +159,7 @@
       this.boosts = 0;
       this.shocks = 0;
       this.shockT = 0;
+      this.shockShow = 0;
       this.flash = 0;
       this.shake = 0;
       this.message = "";
@@ -505,12 +506,26 @@
     shockFront() {
       return this.p.z + (T.shock.duration - this.shockT) * T.shock.speed;
     }
+    // The wave as it is drawn, or null when there is none to draw. While it
+    // can do damage the ring is at the front; after that it runs on at the
+    // same speed and fades (`fade` goes from 1 to 0), and is only a picture.
+    shockRing() {
+      const S = T.shock;
+      if (!(this.shockShow > 0)) return null;
+      if (this.shockT > 0) return { z: this.shockFront(), fade: 1 };
+      const after = Math.max(1e-9, S.visual - S.duration);
+      return {
+        z: this.p.z + Math.max(S.duration, S.visual - this.shockShow) * S.speed,
+        fade: clamp(this.shockShow / after, 0, 1),
+      };
+    }
     shock() {
       if (this.mode !== "play" || this.charges <= 0 || this.shockT > 0.1)
         return false;
       this.charges--;
       this.shocks++;
       this.shockT = T.shock.duration;
+      this.shockShow = Math.max(T.shock.visual, T.shock.duration);
       this.emit("shock", "SHOCKWAVE");
       return true;
     }
@@ -948,6 +963,7 @@
       if (fire) this.fire();
       const shockStart = this.shockT;
       this.shockT = Math.max(0, this.shockT - dt);
+      this.shockShow = Math.max(0, this.shockShow - dt);
       if (shockStart > 0) {
         const front = this.shockFront();
         for (const o of this.objects)

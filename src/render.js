@@ -895,10 +895,11 @@
           );
         }
       }
-      if (game.shockT > 0) {
-        const pp = this.project(game.shockFront());
+      const wave = game.shockRing();
+      if (wave) {
+        const pp = this.project(wave.z);
         if (pp) {
-          g.strokeStyle = "#eaf8d5";
+          g.strokeStyle = `rgba(234,248,213,${wave.fade})`;
           g.lineWidth = Math.max(1, 5 * pp[2]);
           g.beginPath();
           g.arc(pp[0], pp[1], R * pp[2], 0, TAU);

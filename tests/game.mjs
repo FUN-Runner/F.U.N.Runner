@@ -1190,7 +1190,7 @@ for (const [ship, up, label] of [
     };
     renderer.render(h);
     renderer.project = project;
-    return { front: h.shockFront(), seen, h };
+    return { front: h.shockRing().z, seen, h };
   };
   for (const [duration, speed] of [
     [kept.duration, kept.speed],
@@ -1535,6 +1535,97 @@ for (const [ship, up, label] of [
       late[0][0] === C.decay &&
       late[0][1] < early.find(([c]) => c === C.decay)[1],
     "in the decay only the decay part is left, and it is shrinking",
+  );
+}
+// 10. The shockwave is drawn for 2.0 s; it does damage for as long as before.
+{
+  const S = TR.TUNING.shock;
+  check(
+    S.visual === 2 && S.duration === 1.05,
+    "drawn for 2.0 s, harmful for 1.05 s",
+  );
+  const g = clearCourse(2);
+  Object.assign(g.p, { v: g.stat.speed });
+  g.charges = 1;
+  g.time = 99;
+  g.shock();
+  let harmful = 0,
+    drawn = 0,
+    last = 0,
+    fades = true;
+  for (let i = 0; i < 600; i++) {
+    g.time = 99;
+    g.update(TR.STEP);
+    if (g.shockT > 0) harmful++;
+    const ring = g.shockRing();
+    if (!ring) break;
+    drawn++;
+    const ahead = ring.z - g.p.z;
+    if (ahead < last - 1e-6) fades = false; // the ring only ever runs on
+    if (g.shockT > 0 && (ring.fade !== 1 || ring.z !== g.shockFront()))
+      fades = false;
+    last = ahead;
+  }
+  check(
+    Math.abs(drawn * TR.STEP - S.visual) < 2 * TR.STEP &&
+      Math.abs(harmful * TR.STEP - S.duration) < 2 * TR.STEP,
+    `the ring is drawn for ${(drawn * TR.STEP).toFixed(2)} s and harmful for ${(harmful * TR.STEP).toFixed(2)} s`,
+  );
+  check(
+    fades && Math.abs(last - S.visual * S.speed) < 2 * S.speed * TR.STEP,
+    "while harmful the ring is the front; afterwards it runs on down the track",
+  );
+  // Damage unchanged: what a wave destroys does not depend on how long it
+  // is drawn. A drone the front reaches in time goes; one it only reaches
+  // as a picture stays.
+  const reach = S.duration * S.speed;
+  const fate = (visual, ahead) => {
+    const kept = S.visual;
+    S.visual = visual;
+    const h = straightTube();
+    const drone = { kind: "drone", z: h.p.z + ahead, x: 0, y: 0, env: "tube" };
+    h.objects = [drone];
+    h.charges = 1;
+    h.shock();
+    for (let i = 0; i < 300; i++) h.hold(0);
+    S.visual = kept;
+    return !!drone.dead;
+  };
+  for (const visual of [S.duration, 2, 5])
+    check(
+      fate(visual, reach - 60) && !fate(visual, reach + 60),
+      `drawn for ${visual} s, the wave still reaches ${reach} u and no further`,
+    );
+  // The renderer draws the fading ring, where shockRing() says.
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  const r = clearCourse(2);
+  Object.assign(r.p, { v: r.stat.speed });
+  r.charges = 1;
+  r.shock();
+  for (let i = 0; i < 180; i++) {
+    r.time = 99;
+    r.update(TR.STEP); // 1.5 s: past the damage, still drawn
+  }
+  const seen = [];
+  const project = renderer.project;
+  renderer.project = function (z, ...rest) {
+    seen.push(z);
+    return project.call(this, z, ...rest);
+  };
+  renderer.render(r);
+  const ring = r.shockRing();
+  check(
+    r.shockT === 0 &&
+      ring &&
+      ring.fade > 0 &&
+      ring.fade < 1 &&
+      seen.includes(ring.z),
+    "at 1.5 s the wave does no harm and its ring is still drawn, fading",
   );
 }
 // ---- The credit tally before the shop ----

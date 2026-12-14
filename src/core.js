@@ -462,8 +462,11 @@ const TR = (() => {
       muzzle: 20, // u ahead of the craft
     },
     shock: {
-      duration: 1.05, // s
+      duration: 1.05, // s for which the wave destroys what its front reaches
       speed: 3000, // u/s the wave front travels ahead of the craft
+      // s for which the wave is drawn. Past `duration` the ring runs on down
+      // the track and fades, and does no harm.
+      visual: 2.0,
       maxCharges: 5,
     },
     camera: {
