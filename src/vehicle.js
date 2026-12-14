@@ -5,7 +5,10 @@
     t = clamp(t, 0, 1);
     return t * t * (3 - 2 * t);
   };
-  function mesh(ship, up, anim, clock = 0, boost = false) {
+  // `thrust` is speed as a share of cruise; it sets the length of the flames.
+  function mesh(ship, up, anim, clock = 0, boost = false, thrust = 0) {
+    const X = TR.TUNING.speedFeel.exhaust,
+      flame = X.base + X.perSpeed * thrust + (boost ? X.boost : 0);
     const faces = [];
     let offset = [0, 0, 0];
     const face = (color, ...p) =>
@@ -120,7 +123,7 @@
         boost ? "#74d7e5" : "#ee933d",
         [d * w * 0.5 - 3, -2, -44],
         [d * w * 0.5 + 3, -2, -44],
-        [d * w * 0.5, 2, -49 - (boost ? 10 : 0) - Math.sin(clock * 40) * 2],
+        [d * w * 0.5, 2, -44 - flame - Math.sin(clock * 40) * (1 + thrust)],
       );
       box(d * w * 0.78, -4, -36, 3, 2, 2, "#f4b44c", "#ffe4a4", "#7b5b49");
     }

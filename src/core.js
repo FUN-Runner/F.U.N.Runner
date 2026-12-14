@@ -304,6 +304,32 @@ const TR = (() => {
       hp: 2,
       score: 300,
     },
+    // How speed is shown without being raised. Reduced motion turns off the
+    // zoom, the shake and the speed lines; the markings and exhaust stay.
+    speedFeel: {
+      // Streaks round the edge of the view. None below `from` (a share of
+      // cruise speed), `count` of them at full boost, and longer as they go.
+      lines: {
+        from: 0.7,
+        count: 26,
+        minLength: 10,
+        maxLength: 60,
+        inner: 150, // px from the centre where they start
+        spread: 190, // px further out that they range over
+      },
+      // Markings fixed to the track, which stream past.
+      marks: {
+        tunnelRingEvery: 3, // a bright ring every this many 48-unit slabs
+        wallDashAngle: 1.05, // rad from the floor: dashes along both walls
+        laneLineAt: 0.5, // share of the road half-width: dashed lane lines
+      },
+      // Engine flame length in units behind the craft.
+      exhaust: {
+        base: 4,
+        perSpeed: 9, // times speed as a share of cruise
+        boost: 6, // extra while boosted
+      },
+    },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a
     // medium crash. Lesser hits only dip the speed.
@@ -419,8 +445,13 @@ const TR = (() => {
       // the Vector spans about a third of the screen width, as measured from
       // the reference footage.
       distance: 148, // u from the camera to the craft
-      focal: 415, // px; projection scale
-      boostFocal: 355, // px while boosted (a wider view)
+      // Projection scale in px, by speed: zoomed in a little at a standstill,
+      // `focal` at cruise, and a clearly wider view at full boost, easing
+      // between them as the speed changes. Things ahead are never drawn
+      // smaller than at `focal` (cruise) or `boostFocal` (boost).
+      restFocal: 430,
+      focal: 415,
+      boostFocal: 355,
       rollRate: 7, // 1/s follow rates
       flatRoll: 0.45, // share of the craft's bank the camera rolls on flats
       sideRate: 9,

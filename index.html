@@ -305,6 +305,32 @@ const TR = (() => {
       hp: 2,
       score: 300,
     },
+    // How speed is shown without being raised. Reduced motion turns off the
+    // zoom, the shake and the speed lines; the markings and exhaust stay.
+    speedFeel: {
+      // Streaks round the edge of the view. None below `from` (a share of
+      // cruise speed), `count` of them at full boost, and longer as they go.
+      lines: {
+        from: 0.7,
+        count: 26,
+        minLength: 10,
+        maxLength: 60,
+        inner: 150, // px from the centre where they start
+        spread: 190, // px further out that they range over
+      },
+      // Markings fixed to the track, which stream past.
+      marks: {
+        tunnelRingEvery: 3, // a bright ring every this many 48-unit slabs
+        wallDashAngle: 1.05, // rad from the floor: dashes along both walls
+        laneLineAt: 0.5, // share of the road half-width: dashed lane lines
+      },
+      // Engine flame length in units behind the craft.
+      exhaust: {
+        base: 4,
+        perSpeed: 9, // times speed as a share of cruise
+        boost: 6, // extra while boosted
+      },
+    },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a
     // medium crash. Lesser hits only dip the speed.
@@ -420,8 +446,13 @@ const TR = (() => {
       // the Vector spans about a third of the screen width, as measured from
       // the reference footage.
       distance: 148, // u from the camera to the craft
-      focal: 415, // px; projection scale
-      boostFocal: 355, // px while boosted (a wider view)
+      // Projection scale in px, by speed: zoomed in a little at a standstill,
+      // `focal` at cruise, and a clearly wider view at full boost, easing
+      // between them as the speed changes. Things ahead are never drawn
+      // smaller than at `focal` (cruise) or `boostFocal` (boost).
+      restFocal: 430,
+      focal: 415,
+      boostFocal: 355,
       rollRate: 7, // 1/s follow rates
       flatRoll: 0.45, // share of the craft's bank the camera rolls on flats
       sideRate: 9,
@@ -1450,6 +1481,18 @@ const TR = (() => {
     get boostTime() {
       const B = T.boost;
       return B.ramp + B.hold * this.stat.boost + B.decay;
+    }
+    // The boost chain as the HUD shows it while one is live: pads taken in
+    // this unbroken boost, what the next pad will score, and the share of
+    // the boost still to run. Null when there is no boost.
+    boostChainView() {
+      const p = this.p;
+      if (!(p.boost > 0) || !p.boostChain) return null;
+      return {
+        count: p.boostChain,
+        next: T.boost.padScore * (p.boostChain + 1),
+        left: clamp(p.boost / this.boostTime, 0, 1),
+      };
     }
     get stat() {
       return stats(this.ship, this.up);
@@ -2683,7 +2726,10 @@ const TR = (() => {
     t = clamp(t, 0, 1);
     return t * t * (3 - 2 * t);
   };
-  function mesh(ship, up, anim, clock = 0, boost = false) {
+  // `thrust` is speed as a share of cruise; it sets the length of the flames.
+  function mesh(ship, up, anim, clock = 0, boost = false, thrust = 0) {
+    const X = TR.TUNING.speedFeel.exhaust,
+      flame = X.base + X.perSpeed * thrust + (boost ? X.boost : 0);
     const faces = [];
     let offset = [0, 0, 0];
     const face = (color, ...p) =>
@@ -2798,7 +2844,7 @@ const TR = (() => {
         boost ? "#74d7e5" : "#ee933d",
         [d * w * 0.5 - 3, -2, -44],
         [d * w * 0.5 + 3, -2, -44],
-        [d * w * 0.5, 2, -49 - (boost ? 10 : 0) - Math.sin(clock * 40) * 2],
+        [d * w * 0.5, 2, -44 - flame - Math.sin(clock * 40) * (1 + thrust)],
       );
       box(d * w * 0.78, -4, -36, 3, 2, 2, "#f4b44c", "#ffe4a4", "#7b5b49");
     }
@@ -2995,7 +3041,8 @@ const TR = (() => {
 
 (() => {
   const { W, H, PI, TAU, R, RS, clamp, lerp, SHIPS, UPGRADES } = TR;
-  const CAM = TR.TUNING.camera;
+  const CAM = TR.TUNING.camera,
+    FEEL = TR.TUNING.speedFeel;
   const glyphs = {
     A: "01110/10001/10001/11111/10001/10001/10001",
     B: "11110/10001/10001/11110/10001/10001/11110",
@@ -3357,9 +3404,11 @@ const TR = (() => {
       this.s = Math.sin(this.roll);
       this.camX = game.camX;
       this.camY = 48 - game.camLift;
-      this.shx = game.shake * Math.sin(game.clock * 78) * (1 - this.service);
-      this.shy = game.shake * Math.cos(game.clock * 93) * (1 - this.service);
-      this.f = p.boost > 0 ? CAM.boostFocal : CAM.focal;
+      // Reduced motion: no shake and a fixed zoom.
+      const shake = game.calm ? 0 : game.shake * (1 - this.service);
+      this.shx = shake * Math.sin(game.clock * 78);
+      this.shy = shake * Math.cos(game.clock * 93);
+      this.f = game.calm ? CAM.focal : this.focalAt(p.v / game.stat.speed);
       this.target = t.path(p.z);
       this.serviceZ = p.z;
       this.pitch = this.service * 1.4;
@@ -3368,6 +3417,17 @@ const TR = (() => {
       this.distance = lerp(CAM.distance, 260, this.service);
       this.targetX = lerp(p.sx, 0, this.service);
       this.targetY = lerp(p.sy, RS, this.service);
+    }
+    // Projection scale for a speed given as a share of cruise.
+    focalAt(speedRatio) {
+      const top = TR.TUNING.boost.multiplier;
+      return speedRatio <= 1
+        ? lerp(CAM.restFocal, CAM.focal, TR.smooth(speedRatio))
+        : lerp(
+            CAM.focal,
+            CAM.boostFocal,
+            TR.smooth((speedRatio - 1) / (top - 1)),
+          );
     }
     project(z, x = 0, y = 0) {
       let d = z - this.camZ;
@@ -3466,6 +3526,7 @@ const TR = (() => {
         game.install,
         game.clock,
         p.boost > 0,
+        game.mode === "service" ? 0 : p.v / game.stat.speed,
       ).map((f) => [
         f,
         f.p.map(([X, Y, Z]) =>
@@ -3735,7 +3796,7 @@ const TR = (() => {
               this.mix(col, "#19233a", fi),
             );
           }
-          if (Math.floor(a / step) % 5 === 0) {
+          if (Math.floor(a / step) % FEEL.marks.tunnelRingEvery === 0) {
             for (let i = 0; i < n; i++) {
               const A = (i * TAU) / n,
                 B = ((i + 1) * TAU) / n;
@@ -3749,6 +3810,22 @@ const TR = (() => {
                 this.mix(th.rim, "#19233a", fi),
               );
             }
+          }
+          // Dashes along the floor and both walls, fixed to the tunnel.
+          if (Math.floor(a / step) % 4 < 2) {
+            const dash = (at, half, col) =>
+              this.face(
+                [
+                  this.ring(a, R - 0.6, at - half),
+                  this.ring(a, R - 0.6, at + half),
+                  this.ring(b, R - 0.6, at + half),
+                  this.ring(b, R - 0.6, at - half),
+                ],
+                this.mix(col, "#19233a", fi),
+              );
+            dash(PI / 2, 0.02, "#e8dfb2");
+            dash(PI / 2 - FEEL.marks.wallDashAngle, 0.025, th.rim);
+            dash(PI / 2 + FEEL.marks.wallDashAngle, 0.025, th.rim);
           }
         } else {
           const A = cross(a, seg),
@@ -3808,23 +3885,47 @@ const TR = (() => {
               [2, R - 0.5],
               "#e8dfb2",
             );
+          // Dashed lane lines either side, away from the tunnel mouths.
+          if (Math.floor(a / step) % 4 === 3 && A.f < 0.2 && B.f < 0.2)
+            for (const d of [-1, 1]) {
+              const at = d * FEEL.marks.laneLineAt,
+                x0 = at * A.pts[0][0],
+                x1 = at * B.pts[0][0];
+              strip(
+                [x0 - 1.5, R - 0.5],
+                [x0 + 1.5, R - 0.5],
+                [x1 - 1.5, R - 0.5],
+                [x1 + 1.5, R - 0.5],
+                th.stripe,
+              );
+            }
         }
 
         while (j < all.length && all[j].z >= a) this.object(all[j++], game);
       }
       while (j < all.length) this.object(all[j++], game);
-      if (game.mode === "play" && p.v > game.stat.speed * 0.92) {
-        const fast = p.boost > 0;
-        for (let i = 0; i < (fast ? 14 : 6); i++) {
+      // Speed lines round the edge of the view: more and longer with speed.
+      const L = FEEL.lines,
+        rush = TR.clamp(
+          (p.v / game.stat.speed - L.from) /
+            (TR.TUNING.boost.multiplier - L.from),
+          0,
+          1,
+        );
+      if (game.mode === "play" && !game.calm && rush > 0) {
+        const fast = p.boost > 0,
+          count = Math.round(L.count * rush),
+          length = lerp(L.minLength, L.maxLength, rush);
+        for (let i = 0; i < count; i++) {
           let a = i * 2.399 + game.clock * 0.2,
-            r = 135 + ((i * 37 + p.z * 0.48) % 190);
+            r = L.inner + ((i * 37 + p.z * 0.48) % L.spread);
           let x = 320 + Math.cos(a) * r,
             y = 175 + Math.sin(a) * r * 0.75;
           this.line(
             x,
             y,
-            320 + Math.cos(a) * (r + (fast ? 42 : 15)),
-            175 + Math.sin(a) * (r + (fast ? 42 : 15)) * 0.75,
+            320 + Math.cos(a) * (r + length),
+            175 + Math.sin(a) * (r + length) * 0.75,
             fast
               ? i % 2
                 ? "#e1f6e8"
@@ -4297,6 +4398,13 @@ const TR = (() => {
       this.text("PROGRESS", 630, 358, "#9db6bf", 1, "right");
       this.meter(486, 369, 144, 9, p.z / game.track.len, "#e2b761");
       this.text("CHAIN " + game.chain, 630, 383, "#d2dfda", 1, "right");
+      // The boost chain, beside the speed, while one is live.
+      const chain = game.boostChainView();
+      if (chain) {
+        this.text("BOOST X" + chain.count, 414, 356, "#85eadf", 1);
+        this.meter(414, 366, 62, 5, chain.left, "#e8d96d");
+        this.text("NEXT " + chain.next, 414, 376, "#f0d48b", 1);
+      }
       if (game.messageT > 0) {
         this.text(game.message, 320, 63, "#121f2e", 2, "center");
         this.text(game.message, 320, 61, "#f4d475", 2, "center");

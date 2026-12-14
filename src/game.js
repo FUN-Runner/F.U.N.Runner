@@ -81,6 +81,18 @@
       const B = T.boost;
       return B.ramp + B.hold * this.stat.boost + B.decay;
     }
+    // The boost chain as the HUD shows it while one is live: pads taken in
+    // this unbroken boost, what the next pad will score, and the share of
+    // the boost still to run. Null when there is no boost.
+    boostChainView() {
+      const p = this.p;
+      if (!(p.boost > 0) || !p.boostChain) return null;
+      return {
+        count: p.boostChain,
+        next: T.boost.padScore * (p.boostChain + 1),
+        left: clamp(p.boost / this.boostTime, 0, 1),
+      };
+    }
     get stat() {
       return stats(this.ship, this.up);
     }

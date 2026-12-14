@@ -524,6 +524,36 @@ for (const [ship, up, label] of [
     Math.round(g.score - again - g.p.v * TR.STEP * 0.025) === 200,
     "the chain resets when the boost ends",
   );
+  // The HUD's boost-chain indicator: live from the first pad to the end of
+  // the boost, counting pads and naming the next pad's score.
+  {
+    const h = straightTube();
+    check(h.boostChainView() === null, "no chain indicator without a boost");
+    h.objects = [pad(h)];
+    h.hold(0);
+    let view = h.boostChainView();
+    check(
+      view &&
+        view.count === 1 &&
+        view.next === 2 * B.padScore &&
+        view.left > 0.99,
+      "one pad: chain 1, next pad worth 400, boost full",
+    );
+    for (let i = 0; i < 120; i++) h.hold(0);
+    check(
+      h.boostChainView().left < view.left,
+      "the indicator drains with the boost",
+    );
+    h.objects = [pad(h)];
+    h.hold(0);
+    view = h.boostChainView();
+    check(
+      view.count === 2 && view.next === 3 * B.padScore && view.left > 0.99,
+      "a second pad: chain 2, next 600, refilled",
+    );
+    for (let i = 0; i < 120 * 6; i++) h.hold(0);
+    check(h.boostChainView() === null, "it goes when the boost ends");
+  }
   // An armoured crash: down to about 30% of cruise, about 5 s to recover.
   // A plain block only dips the speed.
   const crash = (kind) => {
@@ -628,6 +658,90 @@ for (const [ship, up, label] of [
   );
   g.action(3);
   check(new TR.Game().calm === false, "and when switched off");
+}
+// ---- Speed feel: zoom, readability, reduced motion ----
+{
+  const renderer = new TR.Renderer({ getContext: () => ({}) });
+  const CAM = TR.TUNING.camera,
+    Q = TR.TUNING.tunnel,
+    K = TR.TUNING.track;
+  // The zoom follows speed: in a little at rest, wider in a boost.
+  const rest = renderer.focalAt(0),
+    cruise = renderer.focalAt(1),
+    boost = renderer.focalAt(TR.TUNING.boost.multiplier);
+  check(rest > cruise && cruise > boost, "the view widens with speed");
+  check(
+    rest - cruise < 0.5 * (cruise - boost),
+    "the change is small up to cruise and clear in a boost",
+  );
+  // Readability. Before this pass the scale was 415 px at cruise and 355 px
+  // in a boost, with the camera 148 units behind the craft. A gate opening
+  // and an armoured vehicle must be at least as large on screen at the same
+  // distance, at cruise and at full boost.
+  const BEFORE = { cruise: 415, boost: 355, distance: 148 };
+  const scaleAt = (g, ahead) => {
+    renderer.setCamera(g);
+    return renderer.project(g.p.z + ahead, 0, TR.RS)[2];
+  };
+  for (const state of ["cruise", "boost"]) {
+    const g = straightTube();
+    for (let i = 0; i < 240; i++) g.hold(0, state === "boost");
+    check(
+      Math.abs(
+        g.p.v / g.stat.speed -
+          (state === "boost" ? TR.TUNING.boost.multiplier : 1),
+      ) < 0.01,
+      `craft is at ${state} speed`,
+    );
+    for (const ahead of [300, 600, 1200, 2400]) {
+      const now = scaleAt(g, ahead),
+        was = BEFORE[state] / (BEFORE.distance + ahead);
+      const gate = 2 * TR.R * Math.sin(Q.gateGapAngle),
+        vehicle = 2 * K.block.width;
+      check(
+        gate * now >= gate * was - 1e-9,
+        `${state}: a gate opening ${ahead} u ahead is at least as wide as before (${(gate * now).toFixed(1)} px, was ${(gate * was).toFixed(1)})`,
+      );
+      check(
+        vehicle * now >= vehicle * was - 1e-9,
+        `${state}: an armoured vehicle ${ahead} u ahead is at least as wide as before (${(vehicle * now).toFixed(1)} px, was ${(vehicle * was).toFixed(1)})`,
+      );
+    }
+  }
+  // Reduced motion: fixed zoom and no shake, at any speed.
+  for (const boosted of [false, true]) {
+    const g = straightTube();
+    g.calm = true;
+    for (let i = 0; i < 240; i++) g.hold(0, boosted);
+    g.shake = 5;
+    renderer.setCamera(g);
+    check(
+      renderer.f === CAM.focal && renderer.shx === 0 && renderer.shy === 0,
+      `reduced motion: fixed zoom and no shake${boosted ? " in a boost" : ""}`,
+    );
+    g.calm = false;
+    renderer.setCamera(g);
+    check(
+      renderer.shx !== 0 || renderer.shy !== 0,
+      "with it off, a hit shakes the view",
+    );
+  }
+  // The exhaust grows with speed, and again in a boost.
+  const flame = (boosted, thrust) =>
+    Math.min(
+      ...TR.mesh(
+        TR.SHIPS[0],
+        TR.freshUp(),
+        null,
+        Math.PI / 80,
+        boosted,
+        thrust,
+      ).flatMap((f) => f.p.map((v) => v[2])),
+    );
+  check(
+    flame(false, 0) > flame(false, 1) && flame(false, 1) > flame(true, 1.4),
+    "the exhaust is longer at cruise than at rest, and longest in a boost",
+  );
 }
 // ---- Phase 3: moving traffic and flying attackers ----
 {
