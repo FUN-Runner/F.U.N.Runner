@@ -16,6 +16,40 @@
       )
     );
   };
+  // The wall angles (rad from the floor, [lowest, highest]) a craft at cruise
+  // can hold with full steer, given the bend's push and its steering force:
+  // from where full steer one way balances the push and the floor pull to
+  // where full steer the other way does, or all the way round if nothing
+  // stops it.
+  TR.holdable = (push, steer) => {
+    const q = TUNING.tunnel;
+    const grip = (theta) => {
+      const above = Math.abs(theta) - PI / 2;
+      return above > 0
+        ? lerp(
+            1,
+            Math.min(1, q.ceilingGrip),
+            TR.smooth(above / q.ceilingGripSpan),
+          )
+        : 1;
+    };
+    const natural = Math.asin(clamp(push / q.floorPull, -1, 1));
+    const limit = (dir) => {
+      let theta = natural;
+      for (;;) {
+        const next = theta + dir * 0.002;
+        if (Math.abs(next) >= PI) return dir * PI;
+        const torque =
+          dir * steer * grip(next) + push - q.floorPull * Math.sin(next);
+        if (dir * torque <= 0) return theta;
+        theta = next;
+      }
+    };
+    return [limit(-1), limit(1)];
+  };
+  // Steering force in a tunnel at cruise for a handling stat.
+  TR.tunnelSteer = (handling) =>
+    TUNING.tunnel.steerForce * Math.pow(handling, TUNING.tunnel.handlingPower);
   const F = (l, b = 0, h = 0, w = 145) => ({ type: "flat", l, b, h, w });
   const T = (l, b = 0, h = 0) => ({ type: "tube", l, b, h, w: 145 });
   const A = (z, lane = 0, n = 7, drift = 0) => ["stars", z, lane, n, drift];
@@ -290,7 +324,7 @@
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [58, 66, 68, 67, 66, 65],
+      [58, 66, 68, 67, 64, 65],
       [45, 51, 52, 53, 53, 51],
       [70, 78, 80, 79, 78, 79],
     ],
@@ -796,23 +830,54 @@
       }
       return clamp(lane, -0.9, 0.9);
     };
-    // Is this tunnel angle safe at z: outside every obstacle's reach and
-    // inside every gate's opening?
+    // Is a craft taking a star at this tunnel angle safe at z: inside every
+    // gate's opening, and starHazardGap clear of every obstacle's reach?
+    const reachOf = { drone: TUNING.radius.drone, flyer: 0 };
     track.safeAngle = (z, theta) =>
       track.threatsAt(z).every((o) => {
         const off = Math.abs(TR.angle(theta, o.theta));
-        return o.kind === "gate"
-          ? off <= o.gapAngle - 0.29
-          : off >= K.starHazardRoom - 0.01;
+        if (o.kind === "gate") return off <= o.gapAngle - 0.29;
+        const clear =
+          (reachOf[o.kind] ?? TUNING.radius.block) + K.starHazardGap;
+        return 2 * RS * Math.sin(Math.min(off, PI) / 2) >= clear - 1e-9;
       });
     const safeAngle = track.safeAngle;
+    // The angles the weakest-steering vehicle can hold at z, less the margin.
+    const weakest = Math.min(
+      ...TR.SHIPS.map((s) => TR.tunnelSteer(s.handling)),
+    );
+    track.starReach = (z) => {
+      const [low, high] = TR.holdable(TR.bendPush(track.bendAt(z), 1), weakest);
+      return [low + K.starReachMargin, high - K.starReachMargin];
+    };
     const star = (z, lane) => {
       if (!inTube(z)) return add("star", z, clearLane(z, lane));
-      // Where two hazards crowd a spot and no angle suits both, leave it empty.
-      const theta = clearAngle(
+      let theta = clearAngle(
         z,
         clearAngle(z, track.naturalAngle(z) - lane * Q.laneOffset),
       );
+      // Keep it where every vehicle can hold the craft on it. Pull it back
+      // toward the floor just far enough; if that would put it too close to
+      // the obstacle it was avoiding, pass that obstacle on its other side.
+      const [low, high] = track.starReach(z),
+        within = (t) => t >= low - 1e-9 && t <= high + 1e-9;
+      if (!within(theta)) {
+        const pulled = clamp(theta, low, high);
+        const options = [
+          pulled,
+          ...track
+            .threatsAt(z)
+            .filter((o) => o.kind !== "gate")
+            .flatMap((o) => [
+              o.theta + K.starHazardRoom,
+              o.theta - K.starHazardRoom,
+            ])
+            .map((t) => clamp(t, -Q.objectMaxAngle, Q.objectMaxAngle)),
+        ];
+        theta = options.find((t) => within(t) && safeAngle(z, t));
+        // Where nothing suits, leave the spot empty.
+        if (theta === undefined) return null;
+      }
       return safeAngle(z, theta) ? add("star", z, lane, {}, theta) : null;
     };
     const rows = def.events

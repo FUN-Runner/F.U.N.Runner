@@ -746,47 +746,25 @@ for (const [ship, up, label] of [
 // ---- Reachability: every star and gate opening, in every vehicle ----
 // In a tunnel a vehicle can hold any angle from where full steer one way
 // balances the bend and the floor pull to where full steer the other way
-// does (all the way round, if nothing stops it). A star counts as reachable
-// if the craft can touch it from inside that range, a gate if any of its
-// opening lies inside it. On the road the range is rail to rail.
+// does (TR.holdable). Every tunnel star's centre lies inside that range for
+// every vehicle, and at least starReachMargin (5 degrees) inside it for the
+// weakest-steering one, the Bulwark. Every gate has part of its opening in
+// range. On the road the range is rail to rail, and a star counts if the
+// craft can touch it from inside.
 {
-  const Q = TR.TUNING.tunnel,
-    HALF = Math.PI / 2;
-  const holdable = (push, steer) => {
-    const grip = (theta) => {
-      const above = Math.abs(theta) - HALF;
-      return above > 0
-        ? TR.lerp(
-            1,
-            Math.min(1, Q.ceilingGrip),
-            TR.smooth(above / Q.ceilingGripSpan),
-          )
-        : 1;
-    };
-    const natural = Math.asin(TR.clamp(push / Q.floorPull, -1, 1));
-    const limit = (dir) => {
-      let theta = natural;
-      for (;;) {
-        const next = theta + dir * 0.002;
-        if (Math.abs(next) >= Math.PI) return dir * Math.PI;
-        const torque =
-          dir * steer * grip(next) + push - Q.floorPull * Math.sin(next);
-        if (dir * torque <= 0) return theta;
-        theta = next;
-      }
-    };
-    return [limit(-1), limit(1)];
-  };
-  const touch = 2 * Math.asin(TR.TUNING.radius.star / 2 / TR.RS); // rad a craft can be from a star and still take it
+  const HALF = Math.PI / 2,
+    margin = TR.TUNING.track.starReachMargin;
+  const steers = TR.SHIPS.map((s) => TR.tunnelSteer(s.handling));
+  const weakest = steers.indexOf(Math.min(...steers));
+  check(TR.SHIPS[weakest].name === "BULWARK", "the Bulwark steers weakest");
   const tracks = [
     ...TR.courses.map((_, i) => [i, false, String(i + 1)]),
     ...[0, 1, 2].map((i) => [i, true, "E" + (i + 1)]),
   ];
-  const nearMisses = [];
   TR.SHIPS.forEach((vehicle, ship) => {
     const g = new TR.Game();
     g.shipIndex = ship;
-    const steer = Q.steerForce * Math.pow(g.stat.handling, Q.handlingPower);
+    const need = ship === weakest ? margin - 1e-6 : 0;
     let stars = 0,
       gates = 0,
       starsOut = [],
@@ -800,18 +778,14 @@ for (const [ship, up, label] of [
         if (o.kind !== "star" && o.kind !== "gate") continue;
         const tube = o.env === "tube";
         const [low, high] = tube
-          ? holdable(TR.bendPush(t.bendAt(o.z), 1), steer)
+          ? TR.holdable(TR.bendPush(t.bendAt(o.z), 1), steers[ship])
           : [-g.roadLimit(o.z), g.roadLimit(o.z)];
         const at = tube ? TR.angle(o.a, HALF) : o.x;
         if (o.kind === "star") {
           stars++;
-          const beyond = Math.max(low - at, at - high, 0);
-          if (beyond > (tube ? touch : TR.TUNING.radius.star))
+          const inside = Math.min(at - low, high - at);
+          if (tube ? inside < need : inside < -TR.TUNING.radius.star)
             starsOut.push(`${label} z${Math.round(o.z)}`);
-          else if (beyond > 0 && tube)
-            nearMisses.push(
-              `${vehicle.name} ${label} z${Math.round(o.z)}: star ${Math.round((beyond * 180) / Math.PI)} deg past the holdable angle`,
-            );
         } else {
           gates++;
           const half = tube ? o.gapAngle : o.gap * (t.segAt(o.z).w - 20);
@@ -822,19 +796,13 @@ for (const [ship, up, label] of [
     }
     check(
       starsOut.length === 0,
-      `${vehicle.name}: all ${stars} stars are within reach (out of reach: ${starsOut.join(", ") || "none"})`,
+      `${vehicle.name}: all ${stars} stars are within reach${ship === weakest ? ", tunnel stars by 5 degrees" : ""} (out of reach: ${starsOut.join(", ") || "none"})`,
     );
     check(
       gatesOut.length === 0,
       `${vehicle.name}: all ${gates} gate openings are within reach (out of reach: ${gatesOut.join(", ") || "none"})`,
     );
   });
-  // Stars whose centre is past the angle a vehicle can hold, but which it
-  // still touches. Printed so that they stay in view.
-  console.log(
-    `stars past the holdable angle but still collectable: ${nearMisses.length}` +
-      nearMisses.map((m) => "\n  " + m).join(""),
-  );
 }
 // ---- Phase 3: moving traffic and flying attackers ----
 {

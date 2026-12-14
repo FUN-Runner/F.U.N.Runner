@@ -492,6 +492,12 @@ const TR = (() => {
       starGapMax: 2.8,
       starHazardRoom: 0.9,
       starHazardLanes: 0.55,
+      // A tunnel star's centre is at least starReachMargin rad inside the
+      // angles the weakest-steering vehicle can hold there with full steer.
+      // A star pulled back in for that still keeps a craft that takes it
+      // starHazardGap units clear of the obstacle it was avoiding.
+      starReachMargin: 0.0873, // 5 degrees
+      starHazardGap: 10,
       // The star target is this share of a course's stars (the reference's
       // targets are about 0.9 of what the better of two expert runs collected).
       starTargetShare: 0.75,
