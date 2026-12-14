@@ -1,0 +1,36 @@
+# Gap list: F.U.N. Runner v0.3 against the arcade original
+
+Ordered with the biggest gameplay difference first. "Original" claims are sourced in [REFERENCE.md](REFERENCE.md). "Ours" comes from reading `src/` at commit 57cea16; the tunnel figures were also checked by running the game code in Node.
+
+| # | Original | Ours | File |
+|--:|---|---|---|
+| 1 | Bends carry the craft up the outside wall to vertical and beyond. | Bends push it only about 3–4° (bend term about 0.4 against a floor pull of 7.5), so bends barely matter. | `src/game.js` |
+| 2 | Camera stays level; the craft travels round the tube on screen. | Camera rolls with the craft (`camRoll = -(a - PI/2)`), keeping it at the bottom while the world spins. | `src/game.js`, `src/render.js` |
+| 3 | Craft can cross the ceiling and come down the other side. | Angle is clamped to about ±93°. | `src/game.js` |
+| 4 | Green stars sit where the bend carries you, high on the outside wall. | Speed penalty rewards the inside of the bend, and star lanes are authored without regard to it. | `src/game.js`, `src/tracks.js` |
+| 5 | A crash into an armoured drone drops 664 to about 208 MPH and takes about 5 s to recover. | A hit keeps 58–60% of speed and recovers in roughly a second. | `src/game.js`, `src/core.js` |
+| 6 | A boost lasts about 4.5 s, at 1.4 times cruise. | Lasts 2.1 s (times vehicle factor), at 1.65 times top speed. | `src/game.js` |
+| 7 | Time limits are tight; an expert often finishes with under 2 s. No mid-level time additions. | Limits of 61–78 s plus checkpoint bonuses; with damage disabled and no steering, courses 1 and 2 finish with 14–25 s spare. | `src/tracks.js`, `src/game.js` |
+| 8 | 23 levels of 35–90 s, three of them challenges plus a distance finale. | 6 courses plus endless sectors; no challenge levels. | `src/tracks.js` |
+| 9 | Routes fork and rejoin on several levels. | A single path only. | `src/tracks.js`, `src/render.js` |
+| 10 | Construction stretches slow you; open roofs, ramps and CAUTION warnings mark them. | No construction section type. | `src/tracks.js`, `src/render.js` |
+| 11 | Narrow tunnels are a distinct section type. | One tunnel radius; only the flats vary in width. | `src/core.js`, `src/tracks.js` |
+| 12 | Vehicles move along the track, some armoured and indestructible, and flying attackers appear to shoot. | Static blocks and barrier gates, drones that only bob, and no enemy fire. | `src/tracks.js`, `src/game.js` |
+| 13 | Boost pads chain for rising points (200, 400, 600 and up), and the craft turns wireframe. | Flat 100 points; no chain and no wireframe (boosted ramming already works). | `src/game.js`, `src/render.js` |
+| 14 | Counted shields: pieces fall off, survivors pay a doubling bonus. | Hull bar; at zero you lose 3 s and get 35% back. | `src/game.js` |
+| 15 | One craft. After level 1 it is fitted with fins and gun automatically; later stops only repair and tally. | Three vehicles, credits and a five-item upgrade shop. | `src/core.js`, `src/game.js`, `src/render.js` |
+| 16 | Time-out offers a counted-down continue on the same level. Challenge levels end at zero as a normal finish. | Game-over menu with retry or quit; time-out always fails. | `src/game.js`, `src/render.js` |
+| 17 | Start choice of level 1, 6 or 11 with a bonus for starting higher. | Campaign always starts at course 1. | `src/game.js`, `src/render.js` |
+| 18 | No start countdown; 0 to cruise in about 2 s. | 2.8 s countdown, then starts already moving. | `src/game.js` |
+| 19 | Shockwave markers appear on many levels; the wave is a stack of coloured rings. | Pickups on two courses only; the wave is a single thin ring. | `src/tracks.js`, `src/render.js` |
+| 20 | Ramps give about 1.4 s of air and the camera climbs high above the road. | Similar airtime, much smaller camera lift. | `src/game.js`, `src/render.js` |
+| 21 | Cruise reads 672 MPH, boost 942. | Vector reads about 768 and 1267. | `src/core.js`, `src/render.js` |
+| 22 | HUD is one bottom strip with your and best boosts, kills and stars, and best time. | Top and bottom bars with hull, chain and progress; no bests per level. | `src/render.js` |
+| 23 | Station sequence drains remaining time into score on screen. | Time bonus is added at once into the service panel. | `src/game.js`, `src/render.js` |
+| 24 | Map screen advances by itself, with a five-colour key and a count of levels to the next challenge. | Launch button, two road colours. | `src/render.js` |
+| 25 | Craft flashes yellow when time is nearly out. | Only the clock turns red. | `src/render.js` |
+| 26 | Tunnel mouths have an open ribbed roof and an iris door; curved signs warn of bends and the station. | Blended mouth with a plain arch; no doors or signs. | `src/render.js` |
+
+## Suggested order of work
+
+Items 1–4 are one change to the tunnel model and camera, and they account for most of the difference in feel. Items 5–7 are tuning. Items 8 onward add content.
