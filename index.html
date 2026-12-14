@@ -349,6 +349,11 @@ const TR = (() => {
         perSpeed: 9, // times speed as a share of cruise
         boost: 6, // extra while boosted
       },
+      // The boost bar's two parts: the hold at full speed, then the decay.
+      boostBar: {
+        hold: "#e8d96d",
+        decay: "#f0934d",
+      },
     },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a
@@ -1706,13 +1711,23 @@ const TR = (() => {
     // The boost chain as the HUD shows it while one is live: pads taken in
     // this unbroken boost, what the next pad will score, and the share of
     // the boost still to run. Null when there is no boost.
+    // A boost has two parts and the HUD shows them apart: the hold, at full
+    // boost speed (the short climb to it included), and then the decay, when
+    // speed is falling back to cruise. `hold` and `decay` are the share of
+    // each still to run; `decayShare` is how much of the bar the decay takes.
     boostChainView() {
-      const p = this.p;
+      const p = this.p,
+        B = T.boost,
+        full = this.boostTime;
       if (!(p.boost > 0) || !p.boostChain) return null;
       return {
         count: p.boostChain,
-        next: T.boost.padScore * (p.boostChain + 1),
-        left: clamp(p.boost / this.boostTime, 0, 1),
+        next: B.padScore * (p.boostChain + 1),
+        left: clamp(p.boost / full, 0, 1),
+        phase: p.boost > B.decay ? "hold" : "decay",
+        hold: clamp((p.boost - B.decay) / (full - B.decay), 0, 1),
+        decay: clamp(p.boost / B.decay, 0, 1),
+        decayShare: B.decay / full,
       };
     }
     // The shared helpers, for scripted players that are handed only a game.
@@ -4714,8 +4729,28 @@ const TR = (() => {
       // The boost chain, beside the speed, while one is live.
       const chain = game.boostChainView();
       if (chain) {
-        this.text("BOOST X" + chain.count, 414, 356, "#85eadf", 1);
-        this.meter(414, 366, 62, 5, chain.left, "#e8d96d");
+        // The bar drains from the right: first the hold, at full speed,
+        // then the decay, in another colour, as speed falls back to cruise.
+        const C = TR.TUNING.speedFeel.boostBar,
+          fading = chain.phase === "decay",
+          w = 62,
+          wd = Math.round(w * chain.decayShare);
+        this.text(
+          "BOOST X" + chain.count,
+          414,
+          356,
+          fading ? C.decay : "#85eadf",
+          1,
+        );
+        this.rect(414, 366, w, 5, "#25364a");
+        this.rect(414, 366, Math.round(wd * chain.decay), 5, C.decay);
+        this.rect(
+          414 + wd + 1,
+          366,
+          Math.round((w - wd - 1) * chain.hold),
+          5,
+          C.hold,
+        );
         this.text("NEXT " + chain.next, 414, 376, "#f0d48b", 1);
       }
       if (game.messageT > 0) {

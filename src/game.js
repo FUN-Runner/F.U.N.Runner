@@ -84,13 +84,23 @@
     // The boost chain as the HUD shows it while one is live: pads taken in
     // this unbroken boost, what the next pad will score, and the share of
     // the boost still to run. Null when there is no boost.
+    // A boost has two parts and the HUD shows them apart: the hold, at full
+    // boost speed (the short climb to it included), and then the decay, when
+    // speed is falling back to cruise. `hold` and `decay` are the share of
+    // each still to run; `decayShare` is how much of the bar the decay takes.
     boostChainView() {
-      const p = this.p;
+      const p = this.p,
+        B = T.boost,
+        full = this.boostTime;
       if (!(p.boost > 0) || !p.boostChain) return null;
       return {
         count: p.boostChain,
-        next: T.boost.padScore * (p.boostChain + 1),
-        left: clamp(p.boost / this.boostTime, 0, 1),
+        next: B.padScore * (p.boostChain + 1),
+        left: clamp(p.boost / full, 0, 1),
+        phase: p.boost > B.decay ? "hold" : "decay",
+        hold: clamp((p.boost - B.decay) / (full - B.decay), 0, 1),
+        decay: clamp(p.boost / B.decay, 0, 1),
+        decayShare: B.decay / full,
       };
     }
     // The shared helpers, for scripted players that are handed only a game.

@@ -348,6 +348,11 @@ const TR = (() => {
         perSpeed: 9, // times speed as a share of cruise
         boost: 6, // extra while boosted
       },
+      // The boost bar's two parts: the hold at full speed, then the decay.
+      boostBar: {
+        hold: "#e8d96d",
+        decay: "#f0934d",
+      },
     },
     // Crashes. Hitting an armoured obstacle drops speed to speedShare of
     // cruise, and it climbs back over about `recovery` seconds. A gate is a

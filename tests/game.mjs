@@ -1451,6 +1451,92 @@ for (const [ship, up, label] of [
     "the run and its random numbers are the same with or without them",
   );
 }
+// 9. The boost bar tells the hold (full speed) from the decay (speed
+// falling back to cruise).
+{
+  const B = TR.TUNING.boost,
+    C = TR.TUNING.speedFeel.boostBar;
+  const g = clearCourse(0);
+  const at = (boost) => {
+    Object.assign(g.p, { boost, boostChain: 1 });
+    return g.boostChainView();
+  };
+  const full = g.boostTime;
+  let v = at(full);
+  check(
+    v.phase === "hold" && v.hold === 1 && v.decay === 1,
+    "a fresh boost is all hold, with the decay still whole",
+  );
+  v = at(B.decay + (full - B.decay) / 4);
+  check(
+    v.phase === "hold" && Math.abs(v.hold - 0.25) < 1e-9 && v.decay === 1,
+    "the hold runs down first",
+  );
+  v = at(B.decay / 2);
+  check(
+    v.phase === "decay" && v.hold === 0 && Math.abs(v.decay - 0.5) < 1e-9,
+    "then the decay",
+  );
+  check(
+    Math.abs(v.decayShare - B.decay / full) < 1e-9 && C.hold !== C.decay,
+    "the decay takes its share of the bar, in its own colour",
+  );
+  // The phase matches what the speed is doing.
+  const h = straightTube();
+  h.p.boost = h.boostTime;
+  h.p.boostChain = 1;
+  let wrong = 0,
+    seen = { hold: 0, decay: 0 },
+    top = h.stat.speed * B.multiplier;
+  for (let i = 0; i < 2000 && h.p.boost > 0; i++) {
+    const before = h.p.v;
+    h.hold(0, false);
+    const view = h.boostChainView();
+    if (!view) break;
+    seen[view.phase]++;
+    // In the decay the speed is falling; in the hold it is not.
+    if (view.phase === "decay" && h.p.v > before + 1e-9) wrong++;
+    if (view.phase === "hold" && h.p.v < before - 1e-9 && before <= top)
+      wrong++;
+  }
+  check(
+    seen.hold > 0 && seen.decay > 0 && wrong === 0,
+    "hold is while speed is at or climbing to full boost; decay is while it falls",
+  );
+  // The HUD draws the two parts in their colours.
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  const bars = (boost) => {
+    at(boost);
+    const drawn = [];
+    const rect = renderer.rect;
+    renderer.rect = function (x, y, w, h, c) {
+      // The boost bar is the only bar 5 px tall.
+      if (h === 5 && w > 0 && (c === C.hold || c === C.decay))
+        drawn.push([c, w]);
+      return rect.call(this, x, y, w, h, c);
+    };
+    renderer.render(g);
+    renderer.rect = rect;
+    return drawn;
+  };
+  const early = bars(full),
+    late = bars(B.decay / 2);
+  check(
+    early.length === 2 && early.some(([c]) => c === C.hold),
+    "in the hold the bar shows both parts",
+  );
+  check(
+    late.length === 1 &&
+      late[0][0] === C.decay &&
+      late[0][1] < early.find(([c]) => c === C.decay)[1],
+    "in the decay only the decay part is left, and it is shrinking",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.

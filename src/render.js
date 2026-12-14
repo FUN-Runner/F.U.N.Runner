@@ -1371,8 +1371,28 @@
       // The boost chain, beside the speed, while one is live.
       const chain = game.boostChainView();
       if (chain) {
-        this.text("BOOST X" + chain.count, 414, 356, "#85eadf", 1);
-        this.meter(414, 366, 62, 5, chain.left, "#e8d96d");
+        // The bar drains from the right: first the hold, at full speed,
+        // then the decay, in another colour, as speed falls back to cruise.
+        const C = TR.TUNING.speedFeel.boostBar,
+          fading = chain.phase === "decay",
+          w = 62,
+          wd = Math.round(w * chain.decayShare);
+        this.text(
+          "BOOST X" + chain.count,
+          414,
+          356,
+          fading ? C.decay : "#85eadf",
+          1,
+        );
+        this.rect(414, 366, w, 5, "#25364a");
+        this.rect(414, 366, Math.round(wd * chain.decay), 5, C.decay);
+        this.rect(
+          414 + wd + 1,
+          366,
+          Math.round((w - wd - 1) * chain.hold),
+          5,
+          C.hold,
+        );
         this.text("NEXT " + chain.next, 414, 376, "#f0d48b", 1);
       }
       if (game.messageT > 0) {
