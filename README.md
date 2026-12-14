@@ -19,10 +19,10 @@ Choose Vector, Viper or Bulwark before starting. Collect stars, hit hyperspeed p
 ## Source / build
 `src/core.js` constants, vehicle stats, upgrade catalog and `TUNING`, the one object that holds every gameplay tuning number; `tracks.js` authored and seeded layouts; `game.js` simulation and state flow; `audio.js` procedural soundtrack, effects and browser speech; `vehicle.js` polygon mesh and assembly animation; `render.js` software-style flat polygon projection and bitmap UI; `main.js` input and 120 Hz fixed simulation.
 
-Run `node build.mjs` to regenerate standalone `index.html` from the modules and HTML template. `node tools/economy.mjs` prints what the scripted player earns on each course against upgrade prices; the credit numbers in `TUNING.economy` are provisional until the time limits are set. `npm run build` and `npm test` do the same build and the Node tests. The source is formatted with `npx prettier@3 --write "src/*.js" "tests/*.mjs" build.mjs`; Prettier is not a dependency.
+Run `node build.mjs` to regenerate standalone `index.html` from the modules and HTML template. `node tools/economy.mjs` prints what the scripted player earns on each course against upgrade prices; rerun it after changing `TUNING.economy` or the time limits. `npm run build` and `npm test` do the same build and the Node tests. The source is formatted with `npx prettier@3 --write "src/*.js" "tests/*.mjs" build.mjs`; Prettier is not a dependency.
 
 ## Verification
-`node tests/game.mjs`: about 1,100 assertions for track continuity, deterministic endless generation, training course completion on all vehicles, purchase effects, animation lock, retries and persistence between courses. The same run checks that `index.html` matches the source and that the simulation is deterministic, and prints a results table for two scripted players in `tests/bots.mjs`: `noInputBot` never steers and `lineBot` steers toward the next star. `python tests/browser.py`: Chrome or Chromium smoke test (requires Python Playwright; it finds an installed Chrome or Chromium, or set `CHROME_PATH`); verifies actual rendered flow from menu to vehicle selection, launch, forced finish, service purchase and next course. The browser test injects the standalone HTML to avoid file URL restrictions in the test environment. Manual obstacle and steering balance testing of the remaining courses and listening tests of browser speech/music remain outstanding. No original arcade ROM or game assets included.
+`node tests/game.mjs`: about 1,200 assertions for track continuity, deterministic endless generation, training course completion on all vehicles, purchase effects, animation lock, retries and persistence between courses. The same run checks that `index.html` matches the source and that the simulation is deterministic, and prints a results table for two scripted players in `tests/bots.mjs`: `noInputBot` never steers and `lineBot` steers toward the next star. `python tests/browser.py`: Chrome or Chromium smoke test (requires Python Playwright; it finds an installed Chrome or Chromium, or set `CHROME_PATH`); verifies actual rendered flow from menu to vehicle selection, launch, forced finish, service purchase and next course. The browser test injects the standalone HTML to avoid file URL restrictions in the test environment. Manual obstacle and steering balance testing of the remaining courses and listening tests of browser speech/music remain outstanding. No original arcade ROM or game assets included.
 
 ## Tunnel model (Phase 1)
 - Bends push the craft up the outside wall. Hands-off at cruise speed, the tightest bend of every course carries it to about 80 degrees; the push grows with the square of speed and stops just short of vertical.
@@ -34,6 +34,13 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 - The inside-line speed penalty is gone.
 - Above vertical, steering fades unless the craft is boosted (`ceilingGrip`), so stronger steering still cannot carry an unboosted craft over the ceiling on a straight.
 - All of this is tuned by the `tunnel` and `camera` groups of `TUNING` in `src/core.js`.
+
+## Stakes (Phase 2)
+- Hitting an armoured obstacle drops the craft to 30% of cruise speed, with about 5 s to climb back. Other hits only dip the speed.
+- A boost is 1.4 times cruise for about 4.5 s (ramp, hold, decay). A pad taken during a boost restarts the hold, and chained pads score 200, 400, 600 and up.
+- No checkpoints. Each time limit is the scripted player's time plus 10%, for each vehicle, stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
+- Running out of time offers the same course again for 15 s before the game-over menu.
+- A craft that never steers runs out of time on every course after the first.
 
 ## v0.3 changes
 - Closed octagonal transport bodies, raised cockpits, integrated fenders, turret mounts and dithered contact shadows. Shared mesh retains all bolt-on parts and pit animations.

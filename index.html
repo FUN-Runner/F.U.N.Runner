@@ -279,13 +279,13 @@ const TR = (() => {
       course: 400,
       target: 300, // for meeting the star target
     },
-    // Credits paid at the finish, and what upgrades cost. PROVISIONAL until
-    // Phase 2 sets the time limits; rerun `node tools/economy.mjs` after any
-    // change. Aim: a clean run pays for about one upgrade, about 1.5 when the
+    // Credits paid at the finish, and what upgrades cost. Rerun
+    // `node tools/economy.mjs` after any change to these, the courses or the
+    // time limits. Aim: a clean run pays for about one upgrade, about 1.5 when the
     // star target is met, and all 15 upgrade levels cost about twice what a
     // full campaign pays.
     economy: {
-      perSecond: 2, // per whole second left on the clock
+      perSecond: 12, // per whole second left on the clock (a tight clock)
       perStar: 4, // on courses with single stars
       perRowStar: 1, // on courses with star rows
       perKill: 5,
@@ -312,7 +312,10 @@ const TR = (() => {
     // this many seconds before the game-over menu.
     retry: { seconds: 15 },
     medal: {
-      goldTimeLeft: 3, // s left on the clock, with the star target met
+      // Gold: the star target met with this share of the time limit left.
+      // The scripted player finishes with about 9% left, so gold means
+      // flying a clean line and using some boosts.
+      goldTimeShare: 0.05,
       silverShare: 0.6, // share of the star target
     },
     damage: {
@@ -1607,7 +1610,8 @@ const TR = (() => {
         lines: pay.lines,
         earned,
         medal:
-          this.stars >= this.track.target && this.time >= T.medal.goldTimeLeft
+          this.stars >= this.track.target &&
+          this.time >= T.medal.goldTimeShare * this.track.time
             ? "GOLD"
             : this.stars >= this.track.target * T.medal.silverShare
               ? "SILVER"
