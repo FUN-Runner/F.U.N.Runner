@@ -452,7 +452,7 @@
       const p = game.p,
         a = this.service
           ? lerp(p.bank, 0, this.service)
-          : (p.tube ? p.a - PI / 2 : 0) + p.bank,
+          : (p.tube ? p.a - PI / 2 : p.roll) + p.bank,
         c = Math.cos(a),
         s = Math.sin(a),
         x = lerp(p.sx, 0, this.service),
@@ -981,7 +981,7 @@
           break;
         }
         case "gate":
-          if (o.env === "tube") ring(50, 99, "#cb924c", o.gap * 1.48, o.a);
+          if (o.env === "tube") ring(50, 99, "#cb924c", o.gapAngle, o.a);
           else {
             const w = game.track.segAt(z).w,
               gap = o.gap * (w - 20);

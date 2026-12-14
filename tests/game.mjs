@@ -186,6 +186,177 @@ for (let i = 0; i < 6; i++) {
   };
   check(play() === play(), "deterministic simulation including effects");
 }
+// ---- Phase 1: tunnel model and camera ----
+const DEG = Math.PI / 180;
+const around = (g) => TR.angle(g.p.a, Math.PI / 2); // rad from the floor, + = left wall
+// A game in play on a course with nothing to hit.
+const clearCourse = (course, ship = 0) => {
+  const g = new TR.Game();
+  g.shipIndex = ship;
+  g.newRun(false);
+  g.index = course;
+  g.loadTrack();
+  g.mode = "play";
+  g.objects = [];
+  return g;
+};
+// The same, held on a straight piece of tunnel at cruise speed: the path's
+// bend is zeroed and the craft is put back at the same spot every step.
+const straightTube = (ship = 0, up = {}) => {
+  const g = clearCourse(0, ship);
+  Object.assign(g.up, up);
+  const tube = g.track.segs.find((s) => s.type === "tube");
+  const z = (tube.z0 + tube.z1) / 2;
+  const path = g.track.path;
+  g.track.path = (at) => ({ ...path(at), bend: 0 });
+  Object.assign(g.p, { z, tube: true, a: Math.PI / 2, w: 0, v: g.stat.speed });
+  g.hold = (control, boosted = false) => {
+    g.p.z = z;
+    g.time = 99;
+    if (boosted) g.p.boost = 1;
+    g.update(TR.STEP, control);
+  };
+  return g;
+};
+let highStars = 0;
+for (let i = 0; i < TR.courses.length; i++) {
+  // Hands-off, the tightest bend of each course carries the craft at least
+  // 75 degrees up the OUTSIDE wall: left in a right-hand bend.
+  const g = clearCourse(i);
+  const t = g.track;
+  const peak = (s) => Math.abs(t.bendAt((s.z0 + s.z1) / 2));
+  const tight = t.segs
+    .filter((s) => s.type === "tube")
+    .reduce((a, b) => (peak(b) > peak(a) ? b : a));
+  const side = Math.sign(t.bendAt((tight.z0 + tight.z1) / 2));
+  let high = 0,
+    roll = 0;
+  while (g.mode === "play" && g.p.z < tight.z1) {
+    g.time = 99;
+    g.update(TR.STEP);
+    if (g.p.z > tight.z0 && g.p.tube) {
+      high = Math.max(high, around(g) * side);
+      roll = Math.max(roll, Math.abs(g.camRoll));
+    }
+  }
+  check(
+    high >= 75 * DEG,
+    `course ${i + 1}: hands-off craft rides the outside wall`,
+  );
+  check(
+    high < 90 * DEG,
+    `course ${i + 1}: the bend alone stops short of vertical`,
+  );
+  check(roll < 0.05, `course ${i + 1}: level camera does not roll in the tube`);
+  // Tunnel stars sit on the natural line, offset by their authored lane.
+  const stars = t.objects.filter((o) => o.kind === "star" && o.env === "tube");
+  const q = TR.TUNING.tunnel;
+  check(
+    stars.every(
+      (o) =>
+        Math.abs(
+          TR.angle(o.a, Math.PI / 2) -
+            TR.clamp(
+              t.naturalAngle(o.z) - o.lane * q.laneOffset,
+              -q.objectMaxAngle,
+              q.objectMaxAngle,
+            ),
+        ) < 1e-9,
+    ),
+    `course ${i + 1}: tunnel stars are placed from the natural line`,
+  );
+  highStars += stars.filter(
+    (o) => TR.angle(o.a, Math.PI / 2) * Math.sign(t.bendAt(o.z)) >= 60 * DEG,
+  ).length;
+  check(
+    stars.every(
+      (o) =>
+        Math.abs(TR.angle(o.a, Math.PI / 2)) <=
+        TR.TUNING.tunnel.objectMaxAngle + 1e-9,
+    ),
+    `course ${i + 1}: every tunnel star is within reach`,
+  );
+}
+check(highStars > 100, "bends put stars high on the outside wall");
+{
+  // Released at vertical on a straight, the craft is back within 10 degrees
+  // of the floor inside a second and stays there.
+  const g = straightTube();
+  g.p.a = Math.PI;
+  for (let i = 0; i < 120; i++) g.hold(0);
+  let worst = 0;
+  for (let i = 0; i < 120; i++) {
+    worst = Math.max(worst, Math.abs(around(g)));
+    g.hold(0);
+  }
+  check(worst < 10 * DEG, "craft falls back to the floor within a second");
+}
+for (const [ship, up, label] of [
+  [0, {}, "Vector"],
+  [1, {}, "Viper"],
+  [2, {}, "Bulwark"],
+  [1, { steering: 3, engine: 3 }, "fully upgraded Viper"],
+]) {
+  // Full steer on a straight without boost stalls short of the ceiling ...
+  let g = straightTube(ship, up);
+  let top = 0;
+  for (let i = 0; i < 120 * 4; i++) {
+    g.hold(1);
+    top = Math.max(top, Math.abs(around(g)));
+  }
+  check(top > 30 * DEG, `${label}: steering climbs the wall`);
+  check(
+    top < 150 * DEG,
+    `${label}: unboosted craft stalls short of the ceiling`,
+  );
+  // ... and a boosted one goes over the top and down the other side.
+  g = straightTube(ship, up);
+  for (let i = 0; i < 120 * 1.5; i++) g.hold(0, true);
+  let turned = 0,
+    last = around(g);
+  for (let i = 0; i < 120 * 3 && Math.abs(turned) < 2 * Math.PI; i++) {
+    g.hold(1, true);
+    turned += TR.angle(around(g), last);
+    last = around(g);
+  }
+  check(
+    Math.abs(turned) >= 2 * Math.PI,
+    `${label}: boosted craft crosses the ceiling and comes back to the floor`,
+  );
+}
+{
+  // Leaving a tube above horizontal drops the craft onto the road.
+  const g = clearCourse(0);
+  const tube = g.track.segs.find((s) => s.type === "tube");
+  Object.assign(g.p, {
+    z: tube.z1 - 40,
+    tube: true,
+    a: Math.PI / 2 + 120 * DEG,
+    w: 0,
+    v: g.stat.speed,
+  });
+  while (g.p.tube) g.update(TR.STEP);
+  const drop = g.p.h;
+  check(drop > TR.RS, "craft leaves the tube in the air");
+  let steps = 0;
+  while (g.p.h > 0 && steps++ < 240) g.update(TR.STEP);
+  check(
+    g.p.h === 0 && steps > 20,
+    "and falls to the road instead of snapping to it",
+  );
+}
+{
+  // camRollFactor 1 restores the old camera that rolls with the craft.
+  const saved = TR.TUNING.camRollFactor;
+  TR.TUNING.camRollFactor = 1;
+  const g = straightTube();
+  for (let i = 0; i < 120 * 2; i++) g.hold(1);
+  check(
+    Math.abs(g.camRoll + around(g)) < 0.1 && Math.abs(g.camRoll) > 0.3,
+    "camRollFactor 1 rolls the camera with the craft",
+  );
+  TR.TUNING.camRollFactor = saved;
+}
 // Scripted players. For now their results are only recorded and printed;
 // Phase 2 turns them into pass/fail rules.
 {
@@ -197,6 +368,10 @@ for (let i = 0; i < 6; i++) {
     for (let i = 0; i < TR.courses.length; i++) {
       const r = runBot(TR, i, bot);
       check(Number.isFinite(r.timeLeft), "bot run completes " + name + " " + i);
+      if (bot === lineBot) {
+        check(r.finished, `lineBot finishes course ${i + 1}`);
+        check(r.hits === 0, `nothing blocks the star line on course ${i + 1}`);
+      }
       rows.push({ bot: name, ...r });
     }
   console.log(botTable(rows));

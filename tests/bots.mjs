@@ -3,22 +3,25 @@
 // positive steering right.
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 
 // Never steers, always fires.
 export const noInputBot = () => ({ control: 0, fire: true });
 
 // Steers toward the next star still ahead, always fires. It does not dodge.
+// With no star within LOOKAHEAD it lets go and rides wherever the track puts it.
+const LOOKAHEAD = 900;
 export const lineBot = (game) => {
   const p = game.p;
   const star = game.objects.find(
     (o) => o.kind === "star" && !o.dead && o.z > p.z + 5,
   );
-  if (!star) return { control: 0, fire: true };
+  if (!star || star.z > p.z + LOOKAHEAD) return { control: 0, fire: true };
   if (p.tube && star.env === "tube") {
     // Positive control lowers the tunnel angle, so steer by the angle error
     // and damp with the current spin.
     return {
-      control: clamp(4 * (p.a - star.a) + 0.6 * p.w, -1, 1),
+      control: clamp(4 * wrap(p.a - star.a) + 0.3 * p.w, -1, 1),
       fire: true,
     };
   }

@@ -97,7 +97,7 @@
         D(1600, -0.2, 2),
         Q(2400, 0),
         A(3100, 0, 8, -0.6),
-        O(4250, -0.6, "armored"),
+        O(4250, 0.6, "armored"),
         G(5000, 0.15),
         A(5500, 0.15, 8, 0.4),
         B(6650, 0.55),
@@ -133,7 +133,7 @@
         B(3500, 0.75),
         G(4350, 0.75),
         A(4800, 0.75, 10, -1.35),
-        O(6100, 0.2, "armored"),
+        O(6100, 0.75, "armored"),
         B(6800, -0.6),
         C(7950),
         D(8400, 0.25, 2),
@@ -206,7 +206,7 @@
         B(4150, 0.7),
         G(5100, 0.7),
         A(5550, 0.7, 11, -1.35),
-        O(7000, -0.1, "armored"),
+        O(7000, 0.7, "armored"),
         B(7550, -0.65),
         C(8550),
         J(9000, 0),
@@ -434,11 +434,37 @@
         bend: (s.turn * 6 * t * (1 - t)) / s.l,
       };
     };
-    // Keep the end extrapolation continuous and remove very long absolute drift from projection through local camera basis.
+    // Bend strength at z, -1..1. Positive is a right-hand bend.
+    track.bendAt = (z) =>
+      clamp(track.path(z).bend * TUNING.tunnel.bendScale, -1, 1);
+    // The natural line: the angle from the floor (rad, positive up the left
+    // wall) where a craft at cruise speed rides with no steering. Bends push
+    // it up the outside wall. Zero outside tunnels.
+    track.naturalAngle = (z) => {
+      if (track.segAt(z).type !== "tube") return 0;
+      const q = TUNING.tunnel,
+        limit = Math.sin(q.naturalMaxAngle);
+      return Math.asin(
+        clamp((q.bendForce * track.bendAt(z)) / q.floorPull, -limit, limit),
+      );
+    };
+    // Tunnel objects sit on the natural line, offset by their authored lane
+    // (positive lane is toward the right). Road objects use the lane directly.
     const add = (kind, z, lane, props = {}) => {
       if (z >= len - 100 || z < 0) return;
       const seg = track.segAt(z),
-        a = PI / 2 - lane * TUNING.tunnel.laneAngle;
+        // Things to collect stay within reach, below objectMaxAngle. Obstacles
+        // and gates may sit anywhere round the tube, ceiling side included.
+        reach = ["star", "boost", "shock"].includes(kind)
+          ? TUNING.tunnel.objectMaxAngle
+          : PI,
+        a =
+          PI / 2 +
+          clamp(
+            track.naturalAngle(z) - lane * TUNING.tunnel.laneOffset,
+            -reach,
+            reach,
+          );
       let x =
           seg.type === "tube"
             ? RS * Math.cos(a)
@@ -482,7 +508,10 @@
       } else if (kind === "boost") {
         add(kind, z, lane, { ...TUNING.track.boostPad });
       } else if (kind === "gate") {
-        add(kind, z, lane, { gap: TUNING.track.gateGap });
+        add(kind, z, lane, {
+          gap: TUNING.track.gateGap,
+          gapAngle: TUNING.tunnel.gateGapAngle,
+        });
       } else if (kind === "block" || kind === "armored") {
         add(kind, z, lane, {
           ...TUNING.track.block,

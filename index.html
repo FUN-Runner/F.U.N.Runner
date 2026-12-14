@@ -179,28 +179,36 @@ const TR = (() => {
   // measured from the floor.
   const TUNING = {
     startSpeed: 220, // u/s at launch
+    // 0 = level camera: the floor stays at the bottom of the screen and the
+    // craft travels round the tube. 1 = the camera rolls with the craft and the
+    // world spins round it (the pre-Phase-1 behaviour). Values between blend.
+    camRollFactor: 0,
     tunnel: {
-      steerForce: 11, // rad/s^2 at full steer, times ship handling
-      floorPull: 7.5, // rad/s^2 pulling the craft back to the floor
-      dampCoast: 3.5, // angular damping with no steering input
-      dampSteer: 2.1, // angular damping while steering
-      bendForce: 1.2, // rad/s^2 from a full-strength bend at cruise
+      // Angular acceleration round the tube, in rad/s^2:
+      //   steer + bend - floorPull * sin(angle) - damping * spin
+      steerForce: 21, // full steer at cruise speed
+      steerSpeedPower: 2, // steer scales with (speed / cruise) ^ this ...
+      steerMinFactor: 0.3, // ... but never below this share
+      handlingPower: 0.35, // steer scales with ship handling ^ this
+      floorPull: 30, // pull back to the floor
+      dampCoast: 7, // damping with no steering input
+      dampSteer: 3.5, // damping while steering
+      bendForce: 108, // push to the outside wall from a full-strength bend at cruise
+      bendSpeedPower: 2, // bend push scales with (speed / cruise) ^ this
       bendScale: 3200, // turns path curvature into a -1..1 bend strength
-      maxSpin: 3.8, // rad/s cap on angular speed
-      angleClamp: 1.62, // rad from the floor the craft may climb
-      clampEdge: 1.61, // rad; past this the spin is cut by clampBounce
-      clampBounce: 0.55,
+      // The bend push alone never carries the craft past this angle, so a
+      // hands-off craft settles here in a tight bend. Steering can go beyond.
+      naturalMaxAngle: 1.45,
+      maxSpin: 14, // rad/s cap on angular speed
       entrySpin: 0.55, // share of sideways road speed kept on entering a tube
       entryMinY: 6,
-      bank: 0.075, // visual bank per rad/s of spin
+      bank: 0.03, // visual bank per rad/s of spin
       bankRate: 10,
-      laneAngle: 1.48, // rad from the floor for lane +/-1 (objects and gates)
-    },
-    insideLine: {
-      // speed penalty for being away from the ideal line in a bend
-      ideal: 1.12,
-      deadband: 0.3,
-      factor: 0.14,
+      // Tunnel objects are placed relative to the natural line (where a
+      // hands-off craft rides at cruise). Lane +/-1 is this far from it.
+      laneOffset: 0.9, // rad
+      objectMaxAngle: 1.45, // rad from the floor; nothing to collect is placed higher
+      gateGapAngle: 0.68, // rad; half-width of a tunnel gate opening
     },
     flat: {
       steerAccel: 1550, // u/s^2 at full steer on the road, times handling
@@ -214,6 +222,7 @@ const TR = (() => {
       wallRebound: 0.1,
       bank: 0.001, // visual bank per u/s of sideways speed
       bankRate: 9,
+      levelRate: 8, // 1/s; how fast a craft dropped from a tube wall levels out
     },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
@@ -279,6 +288,10 @@ const TR = (() => {
       sideFollow: 0.82, // share of the craft's sideways position followed
       liftRate: 6,
       liftFollow: 0.5, // share of jump height followed
+      // With a level camera the view shifts toward the craft in a tube by
+      // these shares of its sideways position and its height above the floor.
+      tubeSideFollow: 0.4,
+      tubeLiftFollow: 0.65,
     },
     track: {
       portalBlend: 650, // u over which a road blends into a tunnel mouth
@@ -418,7 +431,7 @@ const TR = (() => {
         D(1600, -0.2, 2),
         Q(2400, 0),
         A(3100, 0, 8, -0.6),
-        O(4250, -0.6, "armored"),
+        O(4250, 0.6, "armored"),
         G(5000, 0.15),
         A(5500, 0.15, 8, 0.4),
         B(6650, 0.55),
@@ -454,7 +467,7 @@ const TR = (() => {
         B(3500, 0.75),
         G(4350, 0.75),
         A(4800, 0.75, 10, -1.35),
-        O(6100, 0.2, "armored"),
+        O(6100, 0.75, "armored"),
         B(6800, -0.6),
         C(7950),
         D(8400, 0.25, 2),
@@ -527,7 +540,7 @@ const TR = (() => {
         B(4150, 0.7),
         G(5100, 0.7),
         A(5550, 0.7, 11, -1.35),
-        O(7000, -0.1, "armored"),
+        O(7000, 0.7, "armored"),
         B(7550, -0.65),
         C(8550),
         J(9000, 0),
@@ -755,11 +768,37 @@ const TR = (() => {
         bend: (s.turn * 6 * t * (1 - t)) / s.l,
       };
     };
-    // Keep the end extrapolation continuous and remove very long absolute drift from projection through local camera basis.
+    // Bend strength at z, -1..1. Positive is a right-hand bend.
+    track.bendAt = (z) =>
+      clamp(track.path(z).bend * TUNING.tunnel.bendScale, -1, 1);
+    // The natural line: the angle from the floor (rad, positive up the left
+    // wall) where a craft at cruise speed rides with no steering. Bends push
+    // it up the outside wall. Zero outside tunnels.
+    track.naturalAngle = (z) => {
+      if (track.segAt(z).type !== "tube") return 0;
+      const q = TUNING.tunnel,
+        limit = Math.sin(q.naturalMaxAngle);
+      return Math.asin(
+        clamp((q.bendForce * track.bendAt(z)) / q.floorPull, -limit, limit),
+      );
+    };
+    // Tunnel objects sit on the natural line, offset by their authored lane
+    // (positive lane is toward the right). Road objects use the lane directly.
     const add = (kind, z, lane, props = {}) => {
       if (z >= len - 100 || z < 0) return;
       const seg = track.segAt(z),
-        a = PI / 2 - lane * TUNING.tunnel.laneAngle;
+        // Things to collect stay within reach, below objectMaxAngle. Obstacles
+        // and gates may sit anywhere round the tube, ceiling side included.
+        reach = ["star", "boost", "shock"].includes(kind)
+          ? TUNING.tunnel.objectMaxAngle
+          : PI,
+        a =
+          PI / 2 +
+          clamp(
+            track.naturalAngle(z) - lane * TUNING.tunnel.laneOffset,
+            -reach,
+            reach,
+          );
       let x =
           seg.type === "tube"
             ? RS * Math.cos(a)
@@ -803,7 +842,10 @@ const TR = (() => {
       } else if (kind === "boost") {
         add(kind, z, lane, { ...TUNING.track.boostPad });
       } else if (kind === "gate") {
-        add(kind, z, lane, { gap: TUNING.track.gateGap });
+        add(kind, z, lane, {
+          gap: TUNING.track.gateGap,
+          gapAngle: TUNING.tunnel.gateGapAngle,
+        });
       } else if (kind === "block" || kind === "armored") {
         add(kind, z, lane, {
           ...TUNING.track.block,
@@ -906,6 +948,7 @@ const TR = (() => {
         cool: 0,
         bank: 0,
         tube: false,
+        roll: 0,
         sx: 0,
         sy: RS,
       };
@@ -1244,32 +1287,41 @@ const TR = (() => {
           t.roadSurface(p.z, p.x) - (R - RS) - RS * Math.sin(p.a),
         );
         p.vh = -RS * Math.cos(p.a) * p.w;
+        // Keep the craft's tilt and let it level out as it drops to the road.
+        p.roll = angle(p.a, PI / 2);
         p.tube = false;
       }
       const path = t.path(p.z),
         speedRatio = p.v / s.speed;
-      let penalty = 0;
       if (p.tube) {
         const bend = clamp(path.bend * T.tunnel.bendScale, -1, 1);
-        const ideal = bend * T.insideLine.ideal;
-        const lane = angle(PI / 2, p.a);
-        penalty =
-          Math.abs(bend) *
-          Math.max(0, Math.abs(lane - ideal) - T.insideLine.deadband) *
-          T.insideLine.factor;
-        let a =
-          -control * T.tunnel.steerForce * s.handling -
-          T.tunnel.floorPull * Math.sin(p.a - PI / 2) -
-          p.w * (control === 0 ? T.tunnel.dampCoast : T.tunnel.dampSteer);
-        a += bend * T.tunnel.bendForce * speedRatio;
-        p.w = clamp(p.w + a * dt, -T.tunnel.maxSpin, T.tunnel.maxSpin);
-        p.a = clamp(
-          p.a + p.w * dt,
-          PI / 2 - T.tunnel.angleClamp,
-          PI / 2 + T.tunnel.angleClamp,
-        );
-        if (Math.abs(p.a - PI / 2) > T.tunnel.clampEdge)
-          p.w *= T.tunnel.clampBounce;
+        const q = T.tunnel;
+        // Steering: stronger with speed, so only a boosted craft can carry
+        // itself over the ceiling on a straight.
+        const steer =
+          -control *
+          q.steerForce *
+          Math.pow(s.handling, q.handlingPower) *
+          Math.max(q.steerMinFactor, Math.pow(speedRatio, q.steerSpeedPower));
+        // Bends push toward the outside wall (a right-hand bend pushes left).
+        // The push is capped so that by itself it holds the craft just short
+        // of vertical; steering adds to it or fights it.
+        const push =
+          Math.sign(bend) *
+          Math.min(
+            Math.abs(bend) *
+              q.bendForce *
+              Math.pow(speedRatio, q.bendSpeedPower),
+            q.floorPull * Math.sin(q.naturalMaxAngle),
+          );
+        const a =
+          steer +
+          push -
+          q.floorPull * Math.sin(p.a - PI / 2) -
+          p.w * (control === 0 ? q.dampCoast : q.dampSteer);
+        p.w = clamp(p.w + a * dt, -q.maxSpin, q.maxSpin);
+        // No clamp: the angle wraps, so the craft can cross the ceiling.
+        p.a = PI / 2 + angle(p.a + p.w * dt, PI / 2);
         p.sx = RS * Math.cos(p.a);
         p.sy = RS * Math.sin(p.a);
         p.bank = lerp(p.bank, -p.w * T.tunnel.bank, dt * T.tunnel.bankRate);
@@ -1328,12 +1380,13 @@ const TR = (() => {
         p.sx = p.x;
         p.sy = t.roadSurface(p.z, p.x) - (R - RS) - p.h;
         p.bank = lerp(p.bank, p.vx * T.flat.bank, dt * T.flat.bankRate);
+        p.roll *= Math.exp(-dt * T.flat.levelRate);
       }
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
       p.inv = Math.max(0, p.inv - dt);
       p.cool -= dt;
-      const target = s.speed * (boosted ? T.boost.multiplier : 1 - penalty);
+      const target = s.speed * (boosted ? T.boost.multiplier : 1);
       p.v += clamp(
         target - p.v,
         -T.speed.brake * dt,
@@ -1343,19 +1396,28 @@ const TR = (() => {
       p.z += p.v * dt;
       this.time -= dt;
       this.score += p.v * dt * 0.025;
-      this.camRoll = lerp(
-        this.camRoll,
-        p.tube ? -(p.a - PI / 2) : p.bank * T.camera.flatRoll,
-        1 - Math.exp(-dt * T.camera.rollRate),
-      );
+      // Camera. In a tube, camRollFactor chooses between rolling with the
+      // craft (1) and staying level while shifting toward the craft (0).
+      const roll = T.camRollFactor,
+        around = angle(p.a, PI / 2);
+      this.camRoll +=
+        angle(
+          p.tube ? -around * roll : p.bank * T.camera.flatRoll,
+          this.camRoll,
+        ) *
+        (1 - Math.exp(-dt * T.camera.rollRate));
       this.camX = lerp(
         this.camX,
-        p.tube ? 0 : p.x * T.camera.sideFollow,
+        p.tube
+          ? (1 - roll) * p.sx * T.camera.tubeSideFollow
+          : p.x * T.camera.sideFollow,
         1 - Math.exp(-dt * T.camera.sideRate),
       );
       this.camLift = lerp(
         this.camLift,
-        p.tube ? 0 : p.h * T.camera.liftFollow,
+        p.tube
+          ? (1 - roll) * (RS - p.sy) * T.camera.tubeLiftFollow
+          : p.h * T.camera.liftFollow,
         1 - Math.exp(-dt * T.camera.liftRate),
       );
       if (fire) this.fire();
@@ -1431,14 +1493,14 @@ const TR = (() => {
           case "gate":
             if (!o.used) {
               o.used = true;
-              const lane = p.tube
-                ? angle(PI / 2, p.a) / T.tunnel.laneAngle
-                : p.x / Math.max(1, t.roadProfile(p.z).w - 16);
-              if (
-                same &&
-                Math.abs(lane - o.lane) > o.gap &&
-                p.h < T.radius.gateClearHeight
-              ) {
+              // Outside the opening? In a tube that is an angle round the
+              // ring, so it stays right wherever the craft is, ceiling included.
+              const outside = p.tube
+                ? Math.abs(angle(p.a, o.a)) > o.gapAngle
+                : Math.abs(
+                    p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
+                  ) > o.gap;
+              if (same && outside && p.h < T.radius.gateClearHeight) {
                 if (p.boost <= 0)
                   this.damage(o, T.damage.gate, T.damage.gateSlow);
               } else this.score += 100;
@@ -2477,7 +2539,7 @@ const TR = (() => {
       const p = game.p,
         a = this.service
           ? lerp(p.bank, 0, this.service)
-          : (p.tube ? p.a - PI / 2 : 0) + p.bank,
+          : (p.tube ? p.a - PI / 2 : p.roll) + p.bank,
         c = Math.cos(a),
         s = Math.sin(a),
         x = lerp(p.sx, 0, this.service),
@@ -3006,7 +3068,7 @@ const TR = (() => {
           break;
         }
         case "gate":
-          if (o.env === "tube") ring(50, 99, "#cb924c", o.gap * 1.48, o.a);
+          if (o.env === "tube") ring(50, 99, "#cb924c", o.gapAngle, o.a);
           else {
             const w = game.track.segAt(z).w,
               gap = o.gap * (w - 20);

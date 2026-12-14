@@ -81,6 +81,7 @@
         cool: 0,
         bank: 0,
         tube: false,
+        roll: 0,
         sx: 0,
         sy: RS,
       };
@@ -419,32 +420,41 @@
           t.roadSurface(p.z, p.x) - (R - RS) - RS * Math.sin(p.a),
         );
         p.vh = -RS * Math.cos(p.a) * p.w;
+        // Keep the craft's tilt and let it level out as it drops to the road.
+        p.roll = angle(p.a, PI / 2);
         p.tube = false;
       }
       const path = t.path(p.z),
         speedRatio = p.v / s.speed;
-      let penalty = 0;
       if (p.tube) {
         const bend = clamp(path.bend * T.tunnel.bendScale, -1, 1);
-        const ideal = bend * T.insideLine.ideal;
-        const lane = angle(PI / 2, p.a);
-        penalty =
-          Math.abs(bend) *
-          Math.max(0, Math.abs(lane - ideal) - T.insideLine.deadband) *
-          T.insideLine.factor;
-        let a =
-          -control * T.tunnel.steerForce * s.handling -
-          T.tunnel.floorPull * Math.sin(p.a - PI / 2) -
-          p.w * (control === 0 ? T.tunnel.dampCoast : T.tunnel.dampSteer);
-        a += bend * T.tunnel.bendForce * speedRatio;
-        p.w = clamp(p.w + a * dt, -T.tunnel.maxSpin, T.tunnel.maxSpin);
-        p.a = clamp(
-          p.a + p.w * dt,
-          PI / 2 - T.tunnel.angleClamp,
-          PI / 2 + T.tunnel.angleClamp,
-        );
-        if (Math.abs(p.a - PI / 2) > T.tunnel.clampEdge)
-          p.w *= T.tunnel.clampBounce;
+        const q = T.tunnel;
+        // Steering: stronger with speed, so only a boosted craft can carry
+        // itself over the ceiling on a straight.
+        const steer =
+          -control *
+          q.steerForce *
+          Math.pow(s.handling, q.handlingPower) *
+          Math.max(q.steerMinFactor, Math.pow(speedRatio, q.steerSpeedPower));
+        // Bends push toward the outside wall (a right-hand bend pushes left).
+        // The push is capped so that by itself it holds the craft just short
+        // of vertical; steering adds to it or fights it.
+        const push =
+          Math.sign(bend) *
+          Math.min(
+            Math.abs(bend) *
+              q.bendForce *
+              Math.pow(speedRatio, q.bendSpeedPower),
+            q.floorPull * Math.sin(q.naturalMaxAngle),
+          );
+        const a =
+          steer +
+          push -
+          q.floorPull * Math.sin(p.a - PI / 2) -
+          p.w * (control === 0 ? q.dampCoast : q.dampSteer);
+        p.w = clamp(p.w + a * dt, -q.maxSpin, q.maxSpin);
+        // No clamp: the angle wraps, so the craft can cross the ceiling.
+        p.a = PI / 2 + angle(p.a + p.w * dt, PI / 2);
         p.sx = RS * Math.cos(p.a);
         p.sy = RS * Math.sin(p.a);
         p.bank = lerp(p.bank, -p.w * T.tunnel.bank, dt * T.tunnel.bankRate);
@@ -503,12 +513,13 @@
         p.sx = p.x;
         p.sy = t.roadSurface(p.z, p.x) - (R - RS) - p.h;
         p.bank = lerp(p.bank, p.vx * T.flat.bank, dt * T.flat.bankRate);
+        p.roll *= Math.exp(-dt * T.flat.levelRate);
       }
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
       p.inv = Math.max(0, p.inv - dt);
       p.cool -= dt;
-      const target = s.speed * (boosted ? T.boost.multiplier : 1 - penalty);
+      const target = s.speed * (boosted ? T.boost.multiplier : 1);
       p.v += clamp(
         target - p.v,
         -T.speed.brake * dt,
@@ -518,19 +529,28 @@
       p.z += p.v * dt;
       this.time -= dt;
       this.score += p.v * dt * 0.025;
-      this.camRoll = lerp(
-        this.camRoll,
-        p.tube ? -(p.a - PI / 2) : p.bank * T.camera.flatRoll,
-        1 - Math.exp(-dt * T.camera.rollRate),
-      );
+      // Camera. In a tube, camRollFactor chooses between rolling with the
+      // craft (1) and staying level while shifting toward the craft (0).
+      const roll = T.camRollFactor,
+        around = angle(p.a, PI / 2);
+      this.camRoll +=
+        angle(
+          p.tube ? -around * roll : p.bank * T.camera.flatRoll,
+          this.camRoll,
+        ) *
+        (1 - Math.exp(-dt * T.camera.rollRate));
       this.camX = lerp(
         this.camX,
-        p.tube ? 0 : p.x * T.camera.sideFollow,
+        p.tube
+          ? (1 - roll) * p.sx * T.camera.tubeSideFollow
+          : p.x * T.camera.sideFollow,
         1 - Math.exp(-dt * T.camera.sideRate),
       );
       this.camLift = lerp(
         this.camLift,
-        p.tube ? 0 : p.h * T.camera.liftFollow,
+        p.tube
+          ? (1 - roll) * (RS - p.sy) * T.camera.tubeLiftFollow
+          : p.h * T.camera.liftFollow,
         1 - Math.exp(-dt * T.camera.liftRate),
       );
       if (fire) this.fire();
@@ -606,14 +626,14 @@
           case "gate":
             if (!o.used) {
               o.used = true;
-              const lane = p.tube
-                ? angle(PI / 2, p.a) / T.tunnel.laneAngle
-                : p.x / Math.max(1, t.roadProfile(p.z).w - 16);
-              if (
-                same &&
-                Math.abs(lane - o.lane) > o.gap &&
-                p.h < T.radius.gateClearHeight
-              ) {
+              // Outside the opening? In a tube that is an angle round the
+              // ring, so it stays right wherever the craft is, ceiling included.
+              const outside = p.tube
+                ? Math.abs(angle(p.a, o.a)) > o.gapAngle
+                : Math.abs(
+                    p.x / Math.max(1, t.roadProfile(p.z).w - 16) - o.lane,
+                  ) > o.gap;
+              if (same && outside && p.h < T.radius.gateClearHeight) {
                 if (p.boost <= 0)
                   this.damage(o, T.damage.gate, T.damage.gateSlow);
               } else this.score += 100;

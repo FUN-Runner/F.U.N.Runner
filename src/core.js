@@ -178,28 +178,36 @@ const TR = (() => {
   // measured from the floor.
   const TUNING = {
     startSpeed: 220, // u/s at launch
+    // 0 = level camera: the floor stays at the bottom of the screen and the
+    // craft travels round the tube. 1 = the camera rolls with the craft and the
+    // world spins round it (the pre-Phase-1 behaviour). Values between blend.
+    camRollFactor: 0,
     tunnel: {
-      steerForce: 11, // rad/s^2 at full steer, times ship handling
-      floorPull: 7.5, // rad/s^2 pulling the craft back to the floor
-      dampCoast: 3.5, // angular damping with no steering input
-      dampSteer: 2.1, // angular damping while steering
-      bendForce: 1.2, // rad/s^2 from a full-strength bend at cruise
+      // Angular acceleration round the tube, in rad/s^2:
+      //   steer + bend - floorPull * sin(angle) - damping * spin
+      steerForce: 21, // full steer at cruise speed
+      steerSpeedPower: 2, // steer scales with (speed / cruise) ^ this ...
+      steerMinFactor: 0.3, // ... but never below this share
+      handlingPower: 0.35, // steer scales with ship handling ^ this
+      floorPull: 30, // pull back to the floor
+      dampCoast: 7, // damping with no steering input
+      dampSteer: 3.5, // damping while steering
+      bendForce: 108, // push to the outside wall from a full-strength bend at cruise
+      bendSpeedPower: 2, // bend push scales with (speed / cruise) ^ this
       bendScale: 3200, // turns path curvature into a -1..1 bend strength
-      maxSpin: 3.8, // rad/s cap on angular speed
-      angleClamp: 1.62, // rad from the floor the craft may climb
-      clampEdge: 1.61, // rad; past this the spin is cut by clampBounce
-      clampBounce: 0.55,
+      // The bend push alone never carries the craft past this angle, so a
+      // hands-off craft settles here in a tight bend. Steering can go beyond.
+      naturalMaxAngle: 1.45,
+      maxSpin: 14, // rad/s cap on angular speed
       entrySpin: 0.55, // share of sideways road speed kept on entering a tube
       entryMinY: 6,
-      bank: 0.075, // visual bank per rad/s of spin
+      bank: 0.03, // visual bank per rad/s of spin
       bankRate: 10,
-      laneAngle: 1.48, // rad from the floor for lane +/-1 (objects and gates)
-    },
-    insideLine: {
-      // speed penalty for being away from the ideal line in a bend
-      ideal: 1.12,
-      deadband: 0.3,
-      factor: 0.14,
+      // Tunnel objects are placed relative to the natural line (where a
+      // hands-off craft rides at cruise). Lane +/-1 is this far from it.
+      laneOffset: 0.9, // rad
+      objectMaxAngle: 1.45, // rad from the floor; nothing to collect is placed higher
+      gateGapAngle: 0.68, // rad; half-width of a tunnel gate opening
     },
     flat: {
       steerAccel: 1550, // u/s^2 at full steer on the road, times handling
@@ -213,6 +221,7 @@ const TR = (() => {
       wallRebound: 0.1,
       bank: 0.001, // visual bank per u/s of sideways speed
       bankRate: 9,
+      levelRate: 8, // 1/s; how fast a craft dropped from a tube wall levels out
     },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
@@ -278,6 +287,10 @@ const TR = (() => {
       sideFollow: 0.82, // share of the craft's sideways position followed
       liftRate: 6,
       liftFollow: 0.5, // share of jump height followed
+      // With a level camera the view shifts toward the craft in a tube by
+      // these shares of its sideways position and its height above the floor.
+      tubeSideFollow: 0.4,
+      tubeLiftFollow: 0.65,
     },
     track: {
       portalBlend: 650, // u over which a road blends into a tunnel mouth
