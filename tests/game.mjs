@@ -1066,6 +1066,43 @@ for (const [ship, up, label] of [
     }
   });
 }
+// 3. A hit that ends a boost ends its chain of pads at once, not a step
+// later: a pad taken in the same step as the hit starts a new chain.
+{
+  const g = clearCourse(2);
+  const t = g.track;
+  const seg = t.segs.find((s, i) => s.type === "tube" && i > 0);
+  const z = (seg.z0 + seg.z1) / 2;
+  const gate = {
+    kind: "gate",
+    z,
+    a: Math.PI / 2 + 1.6, // its opening is far round the wall
+    gapAngle: TR.TUNING.tunnel.gateGapAngle,
+    env: "tube",
+  };
+  const pad = { kind: "boost", z: z + 1, x: 0, y: TR.RS, env: "tube" };
+  g.objects = [gate, pad];
+  Object.assign(g.p, { z: z - 3, tube: true, a: Math.PI / 2, w: 0 });
+  Object.assign(g.p, { v: g.stat.speed, boost: 1, boostChain: 2 });
+  g.time = 99;
+  const hull = g.p.armor,
+    score = g.score;
+  g.update(TR.STEP);
+  check(g.p.armor < hull && pad.used, "the gate hits and the pad is taken");
+  check(
+    g.p.boostChain === 1 &&
+      Math.floor(g.score - score) === TR.TUNING.boost.padScore, // + distance
+    "a hit that ends a boost ends the pad chain in the same step",
+  );
+  // And with no pad: the chain is gone the moment the boost is.
+  const h = clearCourse(2);
+  Object.assign(h.p, { boost: 1, boostChain: 3 });
+  h.damage({ kind: "gate" }, 10);
+  check(
+    h.p.boost === 0 && h.p.boostChain === 0 && h.boostChainView() === null,
+    "damage() clears the boost chain wherever it ends a boost",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.

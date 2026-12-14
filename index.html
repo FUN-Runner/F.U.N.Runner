@@ -1913,7 +1913,9 @@ const TR = (() => {
         return;
       }
       if (p.inv > 0) return;
+      // The hit ends any boost, and with it the chain of pads.
       p.boost = 0;
+      p.boostChain = 0;
       p.inv = T.damage.invulnerable;
       p.armor = Math.max(0, p.armor - d);
       if (o.kind === "armored") {
