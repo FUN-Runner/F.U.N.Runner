@@ -812,17 +812,19 @@ for (const [ship, up, label] of [
       rows.push({
         bot: "noInputBot",
         ...n,
-        course: `${vehicle.name[0]}${run.label}`,
+        course: `${vehicle.name.slice(0, 2)}${run.label}`,
       });
       rows.push({
         bot: "lineBot",
         ...r,
-        course: `${vehicle.name[0]}${run.label}`,
+        course: `${vehicle.name.slice(0, 2)}${run.label}`,
       });
     }
   });
   rows.sort((a, b) => (a.bot < b.bot ? 1 : a.bot > b.bot ? -1 : 0));
-  console.log("course column: vehicle initial + course (E = endless sector)");
+  console.log(
+    "course column: VE Vector, VI Viper, BU Bulwark + course (E = endless sector)",
+  );
   console.log(botTable(rows));
 }
 // About half of the tunnel obstacles and gates block the natural line.
