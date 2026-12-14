@@ -1584,6 +1584,9 @@ const TR = (() => {
       this.serviceT = 0;
       this.tally = null;
       this.shopT = 0;
+      // Time spent in play on this course. Gameplay reads this, never
+      // `clock`, which also runs in menus and while paused.
+      this.playClock = 0;
       this.p = {
         z: 0,
         x: 0,
@@ -1866,7 +1869,7 @@ const TR = (() => {
         return true;
       }
       o.x =
-        (o.lane + 0.2 * Math.sin(this.clock * 1.7 + o.until)) *
+        (o.lane + 0.2 * Math.sin(this.playClock * 1.7 + o.until)) *
         (t.roadProfile(o.z).w - 16);
       o.y = t.roadSurface(o.z, o.x) - (R - RS);
       o.cool -= dt;
@@ -1879,7 +1882,7 @@ const TR = (() => {
           y: t.roadSurface(o.z, p.sx) - (R - RS),
           env: "flat",
           drop: o.height, // it falls from the flyer to the road as it comes
-          born: this.clock,
+          born: this.playClock,
         });
         this.emit("shot");
       }
@@ -2169,6 +2172,7 @@ const TR = (() => {
         return;
       }
       if (this.mode !== "play") return;
+      this.playClock += dt;
       const p = this.p,
         s = this.stat,
         t = this.track;
@@ -4224,7 +4228,7 @@ const TR = (() => {
         }
         case "shot": {
           // A bolt that drops from the flyer to the road in its first moments.
-          const fall = Math.max(0, 1 - (game.clock - o.born) / 0.35),
+          const fall = Math.max(0, 1 - (game.playClock - o.born) / 0.35),
             a = this.project(z, o.x, o.y - o.drop * fall),
             b = this.project(z + 260, o.x, o.y - o.drop * fall);
           if (!a || !b) return;

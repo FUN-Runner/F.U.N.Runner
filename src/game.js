@@ -112,6 +112,9 @@
       this.serviceT = 0;
       this.tally = null;
       this.shopT = 0;
+      // Time spent in play on this course. Gameplay reads this, never
+      // `clock`, which also runs in menus and while paused.
+      this.playClock = 0;
       this.p = {
         z: 0,
         x: 0,
@@ -394,7 +397,7 @@
         return true;
       }
       o.x =
-        (o.lane + 0.2 * Math.sin(this.clock * 1.7 + o.until)) *
+        (o.lane + 0.2 * Math.sin(this.playClock * 1.7 + o.until)) *
         (t.roadProfile(o.z).w - 16);
       o.y = t.roadSurface(o.z, o.x) - (R - RS);
       o.cool -= dt;
@@ -407,7 +410,7 @@
           y: t.roadSurface(o.z, p.sx) - (R - RS),
           env: "flat",
           drop: o.height, // it falls from the flyer to the road as it comes
-          born: this.clock,
+          born: this.playClock,
         });
         this.emit("shot");
       }
@@ -697,6 +700,7 @@
         return;
       }
       if (this.mode !== "play") return;
+      this.playClock += dt;
       const p = this.p,
         s = this.stat,
         t = this.track;

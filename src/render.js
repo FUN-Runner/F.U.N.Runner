@@ -1112,7 +1112,7 @@
         }
         case "shot": {
           // A bolt that drops from the flyer to the road in its first moments.
-          const fall = Math.max(0, 1 - (game.clock - o.born) / 0.35),
+          const fall = Math.max(0, 1 - (game.playClock - o.born) / 0.35),
             a = this.project(z, o.x, o.y - o.drop * fall),
             b = this.project(z + 260, o.x, o.y - o.drop * fall);
           if (!a || !b) return;

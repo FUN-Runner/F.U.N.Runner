@@ -951,6 +951,52 @@ for (const [ship, up, label] of [
     "lasers shoot a flyer down, and it counts as a kill",
   );
 }
+// ---- Fix pass ----
+// 1. Gameplay runs on playClock, which stops in menus and while paused: the
+// same recorded inputs give the same run however long the player lingers.
+{
+  const replay = (course, menuSteps, pauseSteps) => {
+    const g = new TR.Game();
+    g.newRun(false);
+    g.index = course;
+    g.loadTrack();
+    g.mode = "map";
+    for (let i = 0; i < menuSteps; i++) g.update(TR.STEP); // on the map screen
+    g.launch();
+    while (g.mode === "countdown") g.update(TR.STEP);
+    for (let i = 0; i < 120 * 22 && g.mode !== "retry"; i++) {
+      if (i === 700) {
+        g.pause();
+        for (let k = 0; k < pauseSteps; k++) g.update(TR.STEP);
+        g.pause();
+      }
+      g.time = 99;
+      g.update(TR.STEP, Math.round(Math.sin(i / 61) * 2) / 2, i % 7 < 5);
+    }
+    return JSON.stringify([
+      g.p,
+      g.playClock,
+      g.score,
+      g.stars,
+      g.kills,
+      g.objects
+        .filter((o) => ["flyer", "shot", "drone", "armored"].includes(o.kind))
+        .map((o) => [o.kind, o.z, o.x, o.y, !!o.dead, o.born]),
+    ]);
+  };
+  for (let course = 2; course < 6; course++) {
+    const a = replay(course, 0, 0),
+      b = replay(course, 437, 1291);
+    check(
+      a === b,
+      `course ${course + 1}: same inputs, same run, whatever the menu and pause time`,
+    );
+    check(
+      a.includes('"flyer"') || a.includes('"shot"'),
+      `course ${course + 1}: the run meets a flyer`,
+    );
+  }
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
