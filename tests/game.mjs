@@ -583,11 +583,13 @@ for (const [ship, up, label] of [
       }
       g.p.z = z;
       check(
-        Math.abs(
-          Math.abs(g.p.x) -
-            (g.track.roadProfile(z).w - TR.TUNING.flat.wallMargin),
-        ) < 1,
+        Math.abs(Math.abs(g.p.x) - g.roadLimit(z)) < 1,
         `${ship.name}: reached the rail`,
+      );
+      // Its side stops short of the rail; it never overlaps it.
+      check(
+        Math.abs(g.p.x) + g.halfWidth <= g.track.roadProfile(z).w - 1,
+        `${ship.name}: clear of the ${side < 0 ? "left" : "right"} rail`,
       );
       onScreen(g, `${ship.name} at the ${side < 0 ? "left" : "right"} rail`);
       // Held on the wall: where a bend alone carries it, and at vertical.

@@ -54,6 +54,25 @@
     get ship() {
       return SHIPS[this.shipIndex];
     }
+    // Half the craft's width, from its mesh, so that its sides and not its
+    // centre stop at the rail.
+    get halfWidth() {
+      this.widths ||= SHIPS.map((ship) =>
+        Math.max(
+          ...TR.mesh(ship, freshUp(), null, 0, false).flatMap((f) =>
+            f.p.map((v) => Math.abs(v[0])),
+          ),
+        ),
+      );
+      return this.widths[this.shipIndex];
+    }
+    // How far from the centre line the craft may travel on the road at z.
+    roadLimit(z) {
+      return Math.max(
+        0,
+        this.track.roadProfile(z).w - this.halfWidth - T.flat.wallMargin,
+      );
+    }
     get stat() {
       return stats(this.ship, this.up);
     }
@@ -576,8 +595,8 @@
       if (!want && p.tube) {
         p.x = clamp(
           RS * Math.cos(p.a),
-          -t.roadProfile(p.z).w + T.flat.wallMargin,
-          t.roadProfile(p.z).w - T.flat.wallMargin,
+          -this.roadLimit(p.z),
+          this.roadLimit(p.z),
         );
         p.vx = -RS * Math.sin(p.a) * p.w;
         p.h = Math.max(
@@ -644,7 +663,7 @@
           T.flat.maxSideSpeed * s.handling,
         );
         p.x += p.vx * dt;
-        const limit = t.roadProfile(p.z).w - T.flat.wallMargin;
+        const limit = this.roadLimit(p.z);
         if (Math.abs(p.x) > limit) {
           p.x = clamp(p.x, -limit, limit);
           if (Math.abs(p.vx) > T.flat.wallHitSpeed && p.inv <= 0)

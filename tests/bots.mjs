@@ -102,6 +102,9 @@ export const lineBot = (game) => {
     }
   }
   if (targetX === null) return { control: 0, fire: true };
+  // Stop short of the rails: a star near one can be taken from beside it.
+  const reach = game.roadLimit(p.z) - 6;
+  targetX = clamp(targetX, -reach, reach);
   return {
     control: clamp((targetX - p.sx) * 0.05 - p.vx * 0.004, -1, 1),
     fire: true,

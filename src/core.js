@@ -221,7 +221,7 @@ const TR = (() => {
       dampCoast: 8,
       dampSteer: 4.5,
       maxSideSpeed: 290, // u/s, times handling
-      wallMargin: 10, // u kept between the craft and the road edge
+      wallMargin: 3, // u kept between the craft's side and the rail
       wallHitSpeed: 90, // sideways u/s above which a wall scrape does damage
       wallRebound: 0.1,
       bank: 0.001, // visual bank per u/s of sideways speed
