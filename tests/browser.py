@@ -90,6 +90,37 @@ def main():
         assert mode() == "play"
         shot("race")
 
+        # A gamepad (faked here): the stick steers as a float with the
+        # deadzone removed, the d-pad steers fully, and Start pauses.
+        page.evaluate(
+            """() => {
+              window.fakePad = { connected: true, axes: [0, 0],
+                buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+              navigator.getGamepads = () => [window.fakePad];
+            }"""
+        )
+        zone = page.evaluate("TR.TUNING.input.deadzone")
+        page.evaluate("window.fakePad.axes[0] = 0.56")
+        page.wait_for_timeout(80)
+        steer = page.evaluate("__tr.pad.steer")
+        assert abs(steer - (0.56 - zone) / (1 - zone)) < 1e-6, steer
+        page.evaluate("window.fakePad.axes[0] = 0.05")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.pad.steer") == 0
+        page.evaluate("window.fakePad.buttons[14].pressed = true")
+        page.wait_for_timeout(80)
+        assert page.evaluate("__tr.pad.steer") == -1
+        page.evaluate("window.fakePad.buttons[14].pressed = false")
+        page.evaluate("window.fakePad.buttons[9].pressed = true")
+        page.wait_for_timeout(80)
+        assert mode() == "paused"
+        page.evaluate("window.fakePad.buttons[9].pressed = false")
+        page.wait_for_timeout(80)
+        page.evaluate("window.fakePad.buttons[9].pressed = true")
+        page.wait_for_timeout(80)
+        assert mode() == "play"
+        page.evaluate("window.fakePad.connected = false")
+
         # Force the finish and let the service stop begin.
         page.evaluate("__tr.game.p.z=__tr.game.track.len-2")
         page.wait_for_timeout(1600)

@@ -33,6 +33,8 @@
       this.sound = TR.safeRead("tr2-sound", true);
       this.voice = TR.safeRead("tr2-voice", true);
       this.mouse = TR.safeRead("tr2-mouse", false);
+      // Reduced motion: no zoom changes, no shake, no speed lines.
+      this.calm = TR.safeRead("tr2-calm", false);
       this.time = 0;
       this.events = [];
       this.fx = [];
@@ -238,7 +240,7 @@
         if (i === 5) this.next();
         else this.buy(i);
       } else if (this.mode === "options") {
-        if (i < 3) this.toggle(["sound", "voice", "mouse"][i]);
+        if (i < 4) this.toggle(["sound", "voice", "mouse", "calm"][i]);
         else this.back();
       } else if (this.mode === "paused") {
         if (i === 0) this.resume();
@@ -290,7 +292,7 @@
     move(d) {
       const n = {
         menu: 4,
-        options: 4,
+        options: 5,
         service: 6,
         paused: 3,
         retry: 1,
@@ -612,7 +614,9 @@
       this.save();
       this.emit("fail", "TIME EXPIRED");
     }
+    // `control` is the steering input, a float from -1 (full left) to 1.
     update(dt, control = 0, fire = false) {
+      control = clamp(+control || 0, -1, 1);
       this.clock += dt;
       if (this.mode === "service") {
         this.serviceT += dt;
@@ -740,7 +744,7 @@
           steer +
           push -
           q.floorPull * Math.sin(p.a - PI / 2) -
-          p.w * (control === 0 ? q.dampCoast : q.dampSteer);
+          p.w * lerp(q.dampCoast, q.dampSteer, Math.abs(control));
         p.w = clamp(p.w + a * dt, -q.maxSpin, q.maxSpin);
         // No clamp: the angle wraps, so the craft can cross the ceiling.
         p.a = PI / 2 + angle(p.a + p.w * dt, PI / 2);
@@ -756,7 +760,7 @@
           s.handling *
           dt;
         p.vx *= Math.exp(
-          -(control === 0 ? T.flat.dampCoast : T.flat.dampSteer) * dt,
+          -lerp(T.flat.dampCoast, T.flat.dampSteer, Math.abs(control)) * dt,
         );
         p.vx = clamp(
           p.vx,

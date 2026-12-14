@@ -332,13 +332,17 @@
       this.line(96, 72, 530, 72, "#cf9f60", 3);
       this.text(title, 320, 96, "#f4cd7c", 3, "center");
       this.text(sub, 320, 133, "#c2d2d1", 1, "center");
+      // Five items fit by starting higher and sitting closer together.
+      const top = items.length > 4 ? 150 : 175,
+        gap = items.length > 4 ? 38 : 43,
+        tall = items.length > 4 ? 32 : 36;
       items.forEach((s, i) =>
         this.btn(
           s.label,
           164,
-          175 + i * 43,
+          top + i * gap,
           312,
-          36,
+          tall,
           game.selection === i,
           s.action,
         ),
@@ -1327,6 +1331,10 @@
           {
             label: "MOUSE STEER " + (game.mouse ? "ON" : "OFF"),
             action: () => game.toggle("mouse"),
+          },
+          {
+            label: "REDUCED MOTION " + (game.calm ? "ON" : "OFF"),
+            action: () => game.toggle("calm"),
           },
           { label: "BACK", action: () => game.back() },
         ]);

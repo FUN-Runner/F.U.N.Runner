@@ -178,6 +178,19 @@ const TR = (() => {
   // measured from the floor.
   const TUNING = {
     startSpeed: 220, // u/s at launch
+    // Gamepad. Steering is the left stick (or the d-pad); indices follow the
+    // standard gamepad layout.
+    input: {
+      deadzone: 0.12, // share of stick travel ignored round the centre
+      menuThreshold: 0.5, // stick deflection that counts as a menu press
+      buttons: {
+        fire: 0, // also confirms in menus
+        back: 1,
+        shock: 2,
+        fireAlt: 7, // right trigger
+        pause: 9,
+      },
+    },
     // 0 = level camera: the floor stays at the bottom of the screen and the
     // craft travels round the tube. 1 = the camera rolls with the craft and the
     // world spins round it (the pre-Phase-1 behaviour). Values between blend.
@@ -453,6 +466,13 @@ const TR = (() => {
       starTargetShare: 0.75,
     },
   };
+  // An analog stick axis with its deadzone removed: 0 inside the deadzone,
+  // then rising smoothly to +/-1 at full deflection.
+  const deadzone = (x, zone) => {
+    const size = Math.abs(x);
+    if (!(size > zone)) return 0;
+    return Math.sign(x) * Math.min(1, (size - zone) / (1 - zone));
+  };
   const safeWrite = (key, val) => {
     try {
       localStorage.setItem(key, JSON.stringify(val));
@@ -475,6 +495,7 @@ const TR = (() => {
     UPGRADES,
     THEMES,
     TUNING,
+    deadzone,
     freshUp,
     stats,
     safeRead,

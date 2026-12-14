@@ -2,7 +2,15 @@ import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 import { noInputBot, lineBot, runBot, botTable } from "./bots.mjs";
-const context = vm.createContext({ console });
+// A stand-in for the browser's storage, so that saved settings can be tested.
+const stored = {};
+const context = vm.createContext({
+  console,
+  localStorage: {
+    getItem: (k) => (k in stored ? stored[k] : null),
+    setItem: (k, v) => (stored[k] = String(v)),
+  },
+});
 for (const n of ["core", "tracks", "game", "vehicle", "render"])
   vm.runInContext(fs.readFileSync(`src/${n}.js`, "utf8"), context);
 const TR = vm.runInContext("TR", context);
@@ -566,6 +574,60 @@ for (const [ship, up, label] of [
     soft.after > 0.5 * cruise && soft.back < 1.5,
     "a lesser hit is only a brief dip",
   );
+}
+// ---- Input: steering is a float from -1 to 1 ----
+{
+  const zone = TR.TUNING.input.deadzone;
+  check(zone === 0.12, "the default stick deadzone is 0.12");
+  check(
+    TR.deadzone(0.05, zone) === 0 && TR.deadzone(-zone, zone) === 0,
+    "a stick inside the deadzone steers nothing",
+  );
+  check(
+    Math.abs(TR.deadzone(1, zone) - 1) < 1e-9 && TR.deadzone(-1, zone) === -1,
+    "full deflection is full steer",
+  );
+  check(
+    Math.abs(TR.deadzone(zone + (1 - zone) / 2, zone) - 0.5) < 1e-9,
+    "between them the stick is proportional",
+  );
+  // In a tunnel, half the input is half the steering push.
+  const spin = (c) => {
+    const g = straightTube();
+    g.hold(c);
+    return g.p.w;
+  };
+  check(
+    Math.abs(spin(0.5) - 0.5 * spin(1)) < 1e-9 && spin(1) !== 0,
+    "half stick gives half the steering push in a tunnel",
+  );
+  check(spin(-0.25) === -spin(0.25), "left and right are symmetric");
+  check(
+    spin(3) === spin(1) && spin(-9) === spin(-1),
+    "input beyond +/-1 is clamped",
+  );
+  // On the road too.
+  const slide = (c) => {
+    const g = clearCourse(0);
+    Object.assign(g.p, { z: 600, v: g.stat.speed });
+    g.update(TR.STEP, c);
+    return g.p.vx;
+  };
+  check(
+    Math.abs(slide(0.5) / slide(1) - 0.5) < 0.02,
+    "half stick gives about half the sideways push on the road",
+  );
+  // The reduced-motion setting is saved.
+  const g = new TR.Game();
+  check(g.calm === false, "reduced motion is off by default");
+  g.mode = "options";
+  g.action(3);
+  check(
+    g.calm === true && new TR.Game().calm === true,
+    "reduced motion is saved when switched on",
+  );
+  g.action(3);
+  check(new TR.Game().calm === false, "and when switched off");
 }
 // ---- Phase 3: moving traffic and flying attackers ----
 {
