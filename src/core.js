@@ -387,7 +387,7 @@ const TR = (() => {
       starHazardLanes: 0.55,
       // The star target is this share of a course's stars (the reference's
       // targets are about 0.9 of what the better of two expert runs collected).
-      starTargetShare: 0.85,
+      starTargetShare: 0.75,
     },
   };
   const safeWrite = (key, val) => {
