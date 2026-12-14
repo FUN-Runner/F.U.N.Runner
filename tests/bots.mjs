@@ -173,14 +173,17 @@ export function runBot(
     target: game.track.target,
     hits,
     kills: game.kills,
-    credits: game.reward ? game.reward.credits : 0,
-    lines: game.reward ? game.reward.lines : [],
+    credits: game.mode === "service" ? game.reward.credits : 0,
+    medal: game.mode === "service" ? game.reward.medal : null,
+    lines: game.mode === "service" ? game.reward.lines : [],
   };
 }
 
+// One line per run. A row may carry `versus`, another run's credits to
+// show this run's against (noInputBot against lineBot).
 export function botTable(rows) {
   const lines = [
-    "bot        course  finished  time left  stars (target/total)  hits",
+    "bot        course  finished  time left  stars (target/total)  hits  medal   credits",
   ];
   for (const r of rows)
     lines.push(
@@ -190,7 +193,11 @@ export function botTable(rows) {
         (r.finished ? "yes" : "NO").padEnd(9),
         (r.timeLeft.toFixed(1) + " s").padEnd(10),
         `${r.stars} (${r.target}/${r.starTotal})`.padEnd(22),
-        r.hits,
+        String(r.hits).padEnd(5),
+        (r.medal || "-").padEnd(7),
+        r.versus
+          ? `${r.credits} of lineBot's ${r.versus} (${Math.round((100 * r.credits) / r.versus)}%)`
+          : r.credits,
       ].join(" "),
     );
   return lines.join("\n");

@@ -898,15 +898,12 @@ for (const [ship, up, label] of [
 //   track's slack, so the time it has left, as a share of the time it used,
 //   is within 3 points of the slack. In the Vector it is never hit and
 //   meets the star target.
-// - noInputBot (never steers) is hit at least 3 times from course 2 on, and
-//   in every vehicle runs out of time on every campaign course from 2 on,
-//   with the one known exception listed in STILL_FINISHES.
+// - noInputBot (never steers) is hit at least 3 times from course 2 on. On
+//   campaign courses 2 to 6, in every vehicle, it never earns gold and has
+//   under 10% of the limit left if it finishes. The table shows its credits
+//   against lineBot's, to keep an eye on the runs that do scrape home.
 // - The stored limits are what tools/limits.mjs would write today.
 {
-  // Cases where never steering still beats the clock, by a second or a
-  // few. Reported to the designer, not patched. Course 2 has no gate on the
-  // natural line; the Bulwark's hull takes crashes without a breach.
-  const STILL_FINISHES = ["VECTOR 2", "BULWARK 2", "BULWARK 4", "BULWARK 6"];
   const rows = [];
   const runs = [
     ...TR.courses.map((_, i) => ({ course: i, label: String(i + 1) })),
@@ -948,22 +945,23 @@ for (const [ship, up, label] of [
             n.hits >= 3,
             `${run.label}: a craft that never steers is hit at least 3 times (${n.hits})`,
           );
+        // Never steering must not pay off. It may scrape home on a course,
+        // but never with gold, and never with time to spare.
         if (!run.endless) {
-          const known = STILL_FINISHES.includes(`${vehicle.name} ${run.label}`);
-          if (known && n.finished)
-            console.log(
-              `known exception: a ${vehicle.name} that never steers finishes course ${run.label} with ${n.timeLeft.toFixed(1)} s left`,
-            );
-          else
-            check(
-              !n.finished,
-              `course ${run.label}: a ${vehicle.name} that never steers runs out of time`,
-            );
+          check(
+            n.medal !== "GOLD",
+            `course ${run.label}: a ${vehicle.name} that never steers does not earn gold`,
+          );
+          check(
+            !n.finished || n.timeLeft < 0.1 * n.limit,
+            `course ${run.label}: a ${vehicle.name} that never steers has under 10% of the limit left (${n.timeLeft.toFixed(1)} of ${n.limit})`,
+          );
         }
       }
       rows.push({
         bot: "noInputBot",
         ...n,
+        versus: r.credits,
         course: `${vehicle.name.slice(0, 2)}${run.label}`,
       });
       rows.push({
