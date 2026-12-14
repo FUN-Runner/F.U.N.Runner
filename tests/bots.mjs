@@ -22,13 +22,15 @@ const HOLD_REACH = 0.95; // rad from the natural line that steering can hold
 const HAZARDS = ["block", "armored", "drone", "gate"];
 const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
 const SHOT_ROOM = 45; // u kept from the line of a flyer's shot
-export const lineBot = (game) => {
+// The pilot both scripted players share. `see` is how far ahead, in units,
+// it notices a star, an obstacle and a gate.
+const pilot = (game, see) => {
   const TR = game.TR;
   const p = game.p;
   const found = game.objects.find(
     (o) => o.kind === "star" && !o.dead && o.z > p.z + 5,
   );
-  const star = found && found.z <= p.z + LOOKAHEAD ? found : null;
+  const star = found && found.z <= p.z + see.star ? found : null;
   if (p.tube) {
     // Where the bot is heading: the star, or the line it would ride anyway.
     let target = star && star.env === "tube" ? star.a : null;
@@ -39,7 +41,7 @@ export const lineBot = (game) => {
           !o.dead &&
           o.env === "tube" &&
           o.z + (o.len || 0) > p.z - 20 &&
-          o.z < p.z + (o.kind === "gate" ? GATE_AHEAD : HAZARD_AHEAD),
+          o.z < p.z + (o.kind === "gate" ? see.gate : see.hazard),
       )
       .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
     if (hazard) {
@@ -89,7 +91,7 @@ export const lineBot = (game) => {
           o.kind === "gate" &&
           o.env === "flat" &&
           o.z > p.z &&
-          o.z < p.z + GATE_AHEAD,
+          o.z < p.z + see.gate,
       );
       if (gate) {
         const opening = TR.gateOpening(game.track, gate),
@@ -119,7 +121,7 @@ export const lineBot = (game) => {
         !o.dead &&
         o.env === "flat" &&
         o.z + (o.len || 0) > p.z - 20 &&
-        o.z < p.z + (o.kind === "gate" ? GATE_AHEAD : HAZARD_AHEAD),
+        o.z < p.z + (o.kind === "gate" ? see.gate : see.hazard),
     )
     .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
   if (hazard) {
@@ -154,7 +156,7 @@ export const lineBot = (game) => {
       o.kind === "gate" &&
       o.env === "flat" &&
       o.z > p.z - 20 &&
-      o.z < p.z + GATE_AHEAD,
+      o.z < p.z + see.gate,
   );
   if (gateAhead && hazard && hazard !== gateAhead) {
     const opening = TR.gateOpening(game.track, gateAhead),
@@ -173,6 +175,43 @@ export const lineBot = (game) => {
   return {
     control: clamp((targetX - p.sx) * 0.05 - p.vx * 0.004, -1, 1),
     fire: true,
+  };
+};
+export const lineBot = (game) =>
+  pilot(game, { star: LOOKAHEAD, hazard: HAZARD_AHEAD, gate: GATE_AHEAD });
+
+// A player with ordinary human limits, for reports. It flies as lineBot does
+// but:
+// - it sees only `lookahead` seconds of track ahead at its present speed;
+// - what it decides reaches the controls `delay` seconds later;
+// - its hand is off by up to `precision` either way (of full steer, which is
+//   1) whenever it is steering, a new error each `delay`.
+// The error comes from the bot's own seeded numbers, never the game's, so a
+// run repeats exactly. Each run needs its own bot: sloppyBot() makes one.
+export const SLOPPY = { delay: 0.18, lookahead: 0.8, precision: 0.1 };
+export const sloppyBot = (limits = SLOPPY, seed = 1) => {
+  const queue = [];
+  let error = 0,
+    held = 0,
+    state = seed >>> 0;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  return (game) => {
+    const step = game.TR.STEP,
+      lag = Math.round(limits.delay / step),
+      far = limits.lookahead * game.p.v;
+    queue.push(pilot(game, { star: far, hazard: far, gate: far }).control);
+    const decided = queue.length > lag ? queue.shift() : 0;
+    if (--held <= 0) {
+      held = Math.max(1, lag);
+      error = (2 * random() - 1) * limits.precision;
+    }
+    return {
+      control: decided ? clamp(decided + error, -1, 1) : 0,
+      fire: true,
+    };
   };
 };
 
@@ -244,5 +283,25 @@ export function botTable(rows) {
           : r.credits,
       ].join(" "),
     );
+  return lines.join("\n");
+}
+
+// Two bots' runs of the same courses, side by side: one line per course.
+export function pairTable(pairs, left = "lineBot", right = "sloppyBot") {
+  const cell = (r) =>
+    [
+      (r.finished ? r.timeLeft.toFixed(1) + " s" : "OUT").padEnd(7),
+      `${r.stars}/${r.target}`.padEnd(8),
+      String(r.hits).padEnd(5),
+      (r.medal || "-").padEnd(7),
+      String(r.credits).padEnd(7),
+    ].join(" ");
+  const head = "left    stars    hits  medal   credits";
+  const lines = [
+    `course  ${left.padEnd(head.length)}  | ${right}`,
+    `        ${head}  | ${head}`,
+  ];
+  for (const [course, a, b] of pairs)
+    lines.push(`${course.padEnd(7)} ${cell(a)} | ${cell(b)}`);
   return lines.join("\n");
 }

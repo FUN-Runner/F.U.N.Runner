@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-import { noInputBot, lineBot, runBot, botTable } from "./bots.mjs";
+import {
+  noInputBot,
+  lineBot,
+  sloppyBot,
+  SLOPPY,
+  runBot,
+  botTable,
+  pairTable,
+} from "./bots.mjs";
 // A stand-in for the browser's storage, so that saved settings can be tested.
 const stored = {};
 const context = vm.createContext({
@@ -1741,6 +1749,58 @@ for (const [ship, up, label] of [
     );
   }
 }
+// 13. sloppyBot, the report-only player with human limits. These check the
+// bot's own workings; nothing is asked of how well it does.
+{
+  check(
+    SLOPPY.delay === 0.18 &&
+      SLOPPY.lookahead === 0.8 &&
+      SLOPPY.precision === 0.1,
+    "sloppyBot: delay 0.18 s, lookahead 0.8 s, steering precision 0.1",
+  );
+  // Fly course 3 with lineBot and ask four sloppy bots at every step.
+  const g = clearCourse(2);
+  g.loadTrack();
+  g.mode = "play";
+  const lag = Math.round(SLOPPY.delay / TR.STEP);
+  const sharp = sloppyBot({ ...SLOPPY, delay: 0, precision: 0 }),
+    late = sloppyBot({ ...SLOPPY, precision: 0 }),
+    whole = sloppyBot(),
+    blind = sloppyBot({ ...SLOPPY, lookahead: 0 });
+  const out = { sharp: [], late: [], whole: [], blind: [] };
+  for (let i = 0; i < 120 * 12; i++) {
+    out.sharp.push(sharp(g).control);
+    out.late.push(late(g).control);
+    out.whole.push(whole(g).control);
+    out.blind.push(blind(g).control);
+    const c = lineBot(g);
+    g.time = 99;
+    g.update(TR.STEP, c.control, c.fire);
+  }
+  check(
+    out.sharp.some((c) => c !== 0) &&
+      out.late.every((c, i) => c === (i < lag ? 0 : out.sharp[i - lag])),
+    `what it decides reaches the controls ${lag} steps (${SLOPPY.delay} s) later`,
+  );
+  const off = out.whole.map((c, i) => Math.abs(c - out.late[i]));
+  check(
+    Math.max(...off) <= SLOPPY.precision + 1e-9 &&
+      Math.max(...off) > SLOPPY.precision / 2 &&
+      out.whole.every((c, i) => out.late[i] !== 0 || c === 0),
+    `its steering is off by up to ${SLOPPY.precision}, and only while it steers`,
+  );
+  const steering = (list) => list.filter((c) => c !== 0).length;
+  check(
+    steering(out.blind) < 0.05 * steering(out.sharp),
+    `with no view ahead it hardly steers (${steering(out.blind)} steps against ${steering(out.sharp)}): what it sees is set by the lookahead`,
+  );
+  const once = runBot(TR, 2, sloppyBot(), 0),
+    again = runBot(TR, 2, sloppyBot(), 0);
+  check(
+    JSON.stringify(once) === JSON.stringify(again),
+    "a sloppyBot run repeats exactly",
+  );
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.
@@ -1930,8 +1990,11 @@ for (const [ship, up, label] of [
 //   under 10% of the limit left if it finishes. The table shows its credits
 //   against lineBot's, to keep an eye on the runs that do scrape home.
 // - The stored limits are what tools/limits.mjs would write today.
+// - sloppyBot (lineBot with a reaction delay, a short view ahead and an
+//   unsteady hand) is only reported, beside lineBot. Nothing is asked of it.
 {
-  const rows = [];
+  const rows = [],
+    pairs = [];
   const runs = [
     ...TR.courses.map((_, i) => ({ course: i, label: String(i + 1) })),
     ...[0, 1, 2].map((i) => ({
@@ -1982,6 +2045,11 @@ for (const [ship, up, label] of [
           );
         }
       }
+      pairs.push([
+        `${vehicle.name.slice(0, 2)}${run.label}`,
+        r,
+        runBot(TR, run.course, sloppyBot(), ship, run.endless),
+      ]);
       rows.push({
         bot: "noInputBot",
         ...n,
@@ -2000,6 +2068,10 @@ for (const [ship, up, label] of [
     "course column: VE Vector, VI Viper, BU Bulwark + course (E = endless sector)",
   );
   console.log(botTable(rows));
+  console.log(
+    `\nsloppyBot: reaction delay ${SLOPPY.delay} s, sees ${SLOPPY.lookahead} s ahead, steering off by up to ${SLOPPY.precision}. Report only.`,
+  );
+  console.log(pairTable(pairs));
 }
 // About half of the tunnel obstacles and gates block the natural line.
 for (let i = 0; i < TR.courses.length + 3; i++) {
