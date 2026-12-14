@@ -1,7 +1,7 @@
 /* Authored courses use explicit segment lengths, curve and feature placement.
    Lanes are normalized [-1,1]; positive is right. */
 (() => {
-  const { PI, TAU, R, RS, clamp, lerp, rng } = TR;
+  const { PI, TAU, R, RS, clamp, lerp, rng, TUNING } = TR;
   const F = (l, b = 0, h = 0, w = 145) => ({ type: "flat", l, b, h, w });
   const T = (l, b = 0, h = 0) => ({ type: "tube", l, b, h, w: 145 });
   const A = (z, lane = 0, n = 7, drift = 0) => ["stars", z, lane, n, drift];
@@ -372,8 +372,8 @@
       const i = segs.indexOf(s),
         prev = segs[i - 1],
         next = segs[i + 1],
-        a = TR.smooth(1 - Math.max(0, z - s.z0) / 650),
-        b = TR.smooth(1 - Math.max(0, s.z1 - z) / 650);
+        a = TR.smooth(1 - Math.max(0, z - s.z0) / TUNING.track.portalBlend),
+        b = TR.smooth(1 - Math.max(0, s.z1 - z) / TUNING.track.portalBlend);
       const blend = Math.max(
         prev?.type === "tube" ? a : 0,
         next?.type === "tube" ? b : 0,
@@ -438,7 +438,7 @@
     const add = (kind, z, lane, props = {}) => {
       if (z >= len - 100 || z < 0) return;
       const seg = track.segAt(z),
-        a = PI / 2 - lane * 1.48;
+        a = PI / 2 - lane * TUNING.tunnel.laneAngle;
       let x =
           seg.type === "tube"
             ? RS * Math.cos(a)
@@ -454,20 +454,24 @@
         for (let i = 0; i < n; i++)
           add(
             "star",
-            z + i * 132,
+            z + i * TUNING.track.starSpacing,
             clamp(lane + (drift * i) / Math.max(1, n - 1), -0.9, 0.9),
           );
       } else if (kind === "drone") {
         for (let i = 0; i < n; i++)
-          add(kind, z + i * 210, lane, { hp: 1, phase: i * 1.5, rad: 15 });
+          add(kind, z + i * TUNING.track.droneSpacing, lane, {
+            hp: 1,
+            phase: i * 1.5,
+            rad: 15,
+          });
       } else if (kind === "ramp") {
         if (track.segAt(z).type === "flat") {
-          add(kind, z, lane, { len: 155, width: 38, height: 34 });
+          add(kind, z, lane, { ...TUNING.track.ramp });
           for (let i = 0; i < 3; i++) {
             const dz = 240 + i * 160;
             const speed = 1200,
               t = dz / speed;
-            add("star", z + 155 + dz, lane, {
+            add("star", z + TUNING.track.ramp.len + dz, lane, {
               y: RS - Math.max(18, 360 * t - 290 * t * t),
               air: true,
             });
@@ -476,13 +480,12 @@
       } else if (kind === "checkpoint") {
         add(kind, z, 0, { seconds: n });
       } else if (kind === "boost") {
-        add(kind, z, lane, { len: 180, width: 35 });
+        add(kind, z, lane, { ...TUNING.track.boostPad });
       } else if (kind === "gate") {
-        add(kind, z, lane, { gap: 0.46 });
+        add(kind, z, lane, { gap: TUNING.track.gateGap });
       } else if (kind === "block" || kind === "armored") {
         add(kind, z, lane, {
-          len: 75,
-          width: 23,
+          ...TUNING.track.block,
           hp: kind === "armored" ? 99 : 2,
         });
       } else add(kind, z, lane);

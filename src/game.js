@@ -12,6 +12,7 @@
     UPGRADES,
     freshUp,
     makeTrack,
+    TUNING: T,
   } = TR;
   class Game {
     constructor() {
@@ -61,6 +62,8 @@
       this.objects = this.track.objects.map((o) => ({ ...o }));
       this.bullets = [];
       this.fx = [];
+      // Effects use their own seeded stream, so a run is fully repeatable.
+      this.fxRandom = TR.rng(this.seed + this.index * 7919 + 17);
       this.install = null;
       this.serviceT = 0;
       this.p = {
@@ -71,7 +74,7 @@
         vx: 0,
         h: 0,
         vh: 0,
-        v: 220,
+        v: T.startSpeed,
         armor: this.stat.armor,
         boost: 0,
         inv: 0,
@@ -244,29 +247,30 @@
     }
     burst(z, x, y, col, n = 14) {
       for (let i = 0; i < n; i++) {
-        let a = Math.random() * TAU,
-          s = 35 + Math.random() * 160;
+        const random = this.fxRandom;
+        let a = random() * TAU,
+          s = 35 + random() * 160;
         this.fx.push({
           z,
           x,
           y,
           vx: Math.cos(a) * s,
           vy: Math.sin(a) * s,
-          vz: (Math.random() - 0.5) * 250,
-          t: 0.25 + Math.random() * 0.6,
+          vz: (random() - 0.5) * 250,
+          t: 0.25 + random() * 0.6,
           col,
         });
       }
       if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
     }
-    damage(o, d, slow = 0.6) {
+    damage(o, d, slow = T.damage.defaultSlow) {
       const p = this.p;
       if (p.boost > 0) {
         if (o.kind !== "wall") this.destroy(o, true);
         return;
       }
       if (p.inv > 0) return;
-      p.inv = 0.75;
+      p.inv = T.damage.invulnerable;
       p.armor = Math.max(0, p.armor - d);
       p.v *= slow;
       this.chain = 0;
@@ -275,10 +279,10 @@
       this.burst(p.z, p.sx, p.sy, "#ffac52", 22);
       this.emit("hit");
       if (p.armor === 0) {
-        p.armor = this.stat.armor * 0.35;
-        p.v = 120;
-        this.time = Math.max(0, this.time - 3);
-        this.say("HULL BREACH  -3 SEC", "warning");
+        p.armor = this.stat.armor * T.damage.breachRefill;
+        p.v = T.damage.breachSpeed;
+        this.time = Math.max(0, this.time - T.damage.breachTime);
+        this.say("HULL BREACH  -" + T.damage.breachTime + " SEC", "warning");
       }
     }
     destroy(o, force = false) {
@@ -295,7 +299,7 @@
         return false;
       this.charges--;
       this.shocks++;
-      this.shockT = 1.05;
+      this.shockT = T.shock.duration;
       this.emit("shock", "SHOCKWAVE");
       return true;
     }
@@ -303,15 +307,15 @@
       const p = this.p;
       if (p.cool > 0) return;
       p.cool = this.stat.fire;
-      for (const offset of [-7, 7]) {
+      for (const offset of [-T.laser.offset, T.laser.offset]) {
         let tx = p.tube ? Math.sin(p.a) : 1,
           ty = p.tube ? -Math.cos(p.a) : 0;
         this.bullets.push({
-          z: p.z + 20,
+          z: p.z + T.laser.muzzle,
           x: p.sx + tx * offset,
           y: p.sy + ty * offset,
-          v: p.v + 2700,
-          t: 0.75,
+          v: p.v + T.laser.speed,
+          t: T.laser.life,
         });
       }
       this.emit("laser");
@@ -330,7 +334,7 @@
       let earned = 0;
       if (this.stars >= this.track.target) {
         earned = 1;
-        this.charges = Math.min(5, this.charges + 1);
+        this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
         bonus += 300;
       }
       this.reward = {
@@ -397,8 +401,8 @@
       const seg = t.segAt(p.z);
       let want = seg.type === "tube";
       if (want && !p.tube) {
-        p.a = Math.atan2(Math.max(6, p.sy), p.x);
-        p.w = (-p.vx / RS) * 0.55;
+        p.a = Math.atan2(Math.max(T.tunnel.entryMinY, p.sy), p.x);
+        p.w = (-p.vx / RS) * T.tunnel.entrySpin;
         p.tube = true;
         p.h = 0;
         p.vh = 0;
@@ -406,8 +410,8 @@
       if (!want && p.tube) {
         p.x = clamp(
           RS * Math.cos(p.a),
-          -t.roadProfile(p.z).w + 10,
-          t.roadProfile(p.z).w - 10,
+          -t.roadProfile(p.z).w + T.flat.wallMargin,
+          t.roadProfile(p.z).w - T.flat.wallMargin,
         );
         p.vx = -RS * Math.sin(p.a) * p.w;
         p.h = Math.max(
@@ -421,41 +425,60 @@
         speedRatio = p.v / s.speed;
       let penalty = 0;
       if (p.tube) {
-        const bend = clamp(path.bend * 3200, -1, 1);
-        const ideal = bend * 1.12;
+        const bend = clamp(path.bend * T.tunnel.bendScale, -1, 1);
+        const ideal = bend * T.insideLine.ideal;
         const lane = angle(PI / 2, p.a);
         penalty =
-          Math.abs(bend) * Math.max(0, Math.abs(lane - ideal) - 0.3) * 0.14;
+          Math.abs(bend) *
+          Math.max(0, Math.abs(lane - ideal) - T.insideLine.deadband) *
+          T.insideLine.factor;
         let a =
-          -control * 11 * s.handling -
-          7.5 * Math.sin(p.a - PI / 2) -
-          p.w * (control === 0 ? 3.5 : 2.1);
-        a += bend * 1.2 * speedRatio;
-        p.w = clamp(p.w + a * dt, -3.8, 3.8);
-        p.a = clamp(p.a + p.w * dt, PI / 2 - 1.62, PI / 2 + 1.62);
-        if (Math.abs(p.a - PI / 2) > 1.61) p.w *= 0.55;
+          -control * T.tunnel.steerForce * s.handling -
+          T.tunnel.floorPull * Math.sin(p.a - PI / 2) -
+          p.w * (control === 0 ? T.tunnel.dampCoast : T.tunnel.dampSteer);
+        a += bend * T.tunnel.bendForce * speedRatio;
+        p.w = clamp(p.w + a * dt, -T.tunnel.maxSpin, T.tunnel.maxSpin);
+        p.a = clamp(
+          p.a + p.w * dt,
+          PI / 2 - T.tunnel.angleClamp,
+          PI / 2 + T.tunnel.angleClamp,
+        );
+        if (Math.abs(p.a - PI / 2) > T.tunnel.clampEdge)
+          p.w *= T.tunnel.clampBounce;
         p.sx = RS * Math.cos(p.a);
         p.sy = RS * Math.sin(p.a);
-        p.bank = lerp(p.bank, -p.w * 0.075, dt * 10);
+        p.bank = lerp(p.bank, -p.w * T.tunnel.bank, dt * T.tunnel.bankRate);
       } else {
-        p.vx += control * (p.h > 1 ? 850 : 1550) * s.handling * dt;
-        p.vx *= Math.exp(-(control === 0 ? 8 : 4.5) * dt);
-        p.vx = clamp(p.vx, -290 * s.handling, 290 * s.handling);
+        p.vx +=
+          control *
+          (p.h > T.flat.airborneAbove
+            ? T.flat.airSteerAccel
+            : T.flat.steerAccel) *
+          s.handling *
+          dt;
+        p.vx *= Math.exp(
+          -(control === 0 ? T.flat.dampCoast : T.flat.dampSteer) * dt,
+        );
+        p.vx = clamp(
+          p.vx,
+          -T.flat.maxSideSpeed * s.handling,
+          T.flat.maxSideSpeed * s.handling,
+        );
         p.x += p.vx * dt;
-        const limit = t.roadProfile(p.z).w - 10;
+        const limit = t.roadProfile(p.z).w - T.flat.wallMargin;
         if (Math.abs(p.x) > limit) {
           p.x = clamp(p.x, -limit, limit);
-          if (Math.abs(p.vx) > 90 && p.inv <= 0)
-            this.damage({ kind: "wall" }, 8, 0.83);
-          p.vx *= 0.1;
+          if (Math.abs(p.vx) > T.flat.wallHitSpeed && p.inv <= 0)
+            this.damage({ kind: "wall" }, T.damage.wall, T.damage.wallSlow);
+          p.vx *= T.flat.wallRebound;
         }
         let ramp = this.objects.find(
           (o) =>
             o.kind === "ramp" &&
             p.z >= o.z &&
             p.z <= o.z + o.len &&
-            Math.abs(p.x - o.x) < o.width + 8 &&
-            p.h < o.height + 5,
+            Math.abs(p.x - o.x) < o.width + T.ramp.catchMargin &&
+            p.h < o.height + T.ramp.catchHeight,
         );
         if (ramp) {
           if (!ramp.used) {
@@ -463,50 +486,58 @@
             this.emit("jump");
           }
           p.h = ((p.z - ramp.z) / ramp.len) * ramp.height;
-          p.vh = clamp(p.v * 0.22 + 150, 270, 440);
+          p.vh = clamp(
+            p.v * T.ramp.launchFactor + T.ramp.launchBase,
+            T.ramp.launchMin,
+            T.ramp.launchMax,
+          );
         } else if (p.h > 0 || p.vh > 0) {
-          p.vh -= 580 * dt;
+          p.vh -= T.ramp.gravity * dt;
           p.h += p.vh * dt;
           if (p.h <= 0) {
-            if (p.vh < -220) this.emit("land");
+            if (p.vh < T.ramp.hardLanding) this.emit("land");
             p.h = 0;
             p.vh = 0;
           }
         }
         p.sx = p.x;
         p.sy = t.roadSurface(p.z, p.x) - (R - RS) - p.h;
-        p.bank = lerp(p.bank, p.vx * 0.001, dt * 9);
+        p.bank = lerp(p.bank, p.vx * T.flat.bank, dt * T.flat.bankRate);
       }
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
       p.inv = Math.max(0, p.inv - dt);
       p.cool -= dt;
-      const target = s.speed * (boosted ? 1.65 : 1 - penalty);
-      p.v += clamp(target - p.v, -850 * dt, (boosted ? 2200 : s.accel) * dt);
+      const target = s.speed * (boosted ? T.boost.multiplier : 1 - penalty);
+      p.v += clamp(
+        target - p.v,
+        -T.speed.brake * dt,
+        (boosted ? T.boost.accel : s.accel) * dt,
+      );
       const old = p.z;
       p.z += p.v * dt;
       this.time -= dt;
       this.score += p.v * dt * 0.025;
       this.camRoll = lerp(
         this.camRoll,
-        p.tube ? -(p.a - PI / 2) : p.bank * 0.45,
-        1 - Math.exp(-dt * 7),
+        p.tube ? -(p.a - PI / 2) : p.bank * T.camera.flatRoll,
+        1 - Math.exp(-dt * T.camera.rollRate),
       );
       this.camX = lerp(
         this.camX,
-        p.tube ? 0 : p.x * 0.82,
-        1 - Math.exp(-dt * 9),
+        p.tube ? 0 : p.x * T.camera.sideFollow,
+        1 - Math.exp(-dt * T.camera.sideRate),
       );
       this.camLift = lerp(
         this.camLift,
-        p.tube ? 0 : p.h * 0.5,
-        1 - Math.exp(-dt * 6),
+        p.tube ? 0 : p.h * T.camera.liftFollow,
+        1 - Math.exp(-dt * T.camera.liftRate),
       );
       if (fire) this.fire();
       const shockStart = this.shockT;
       this.shockT = Math.max(0, this.shockT - dt);
       if (shockStart > 0) {
-        const front = p.z + (1.05 - this.shockT) * 3000;
+        const front = p.z + (T.shock.duration - this.shockT) * T.shock.speed;
         for (const o of this.objects)
           if (
             !o.dead &&
@@ -527,7 +558,11 @@
             dt;
         }
         if (o.z > p.z + 10 || o.z + (o.len || 0) < old - 10) {
-          if (o.kind === "star" && o.z < old - 35 && !o.missed) {
+          if (
+            o.kind === "star" &&
+            o.z < old - T.radius.starMissed &&
+            !o.missed
+          ) {
             o.missed = true;
             this.chain = 0;
           }
@@ -537,7 +572,7 @@
           same = p.tube === (o.env === "tube");
         switch (o.kind) {
           case "star":
-            if (dist < 32) {
+            if (dist < T.radius.star) {
               o.dead = true;
               this.stars++;
               this.chain++;
@@ -546,18 +581,18 @@
             }
             break;
           case "boost":
-            if (!o.used && same && dist < 44) {
+            if (!o.used && same && dist < T.radius.boost) {
               o.used = true;
-              p.boost = 2.1 * s.boost;
+              p.boost = T.boost.duration * s.boost;
               this.boosts++;
-              this.score += 100;
+              this.score += T.boost.score;
               this.say("HYPERSPEED", "boost");
             }
             break;
           case "shock":
-            if (dist < 35) {
+            if (dist < T.radius.shock) {
               o.dead = true;
-              this.charges = Math.min(5, this.charges + 1);
+              this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
               this.say("SHOCKWAVE +1", "pickup");
             }
             break;
@@ -572,10 +607,15 @@
             if (!o.used) {
               o.used = true;
               const lane = p.tube
-                ? angle(PI / 2, p.a) / 1.48
+                ? angle(PI / 2, p.a) / T.tunnel.laneAngle
                 : p.x / Math.max(1, t.roadProfile(p.z).w - 16);
-              if (same && Math.abs(lane - o.lane) > o.gap && p.h < 62) {
-                if (p.boost <= 0) this.damage(o, 25, 0.58);
+              if (
+                same &&
+                Math.abs(lane - o.lane) > o.gap &&
+                p.h < T.radius.gateClearHeight
+              ) {
+                if (p.boost <= 0)
+                  this.damage(o, T.damage.gate, T.damage.gateSlow);
               } else this.score += 100;
             }
             break;
@@ -585,13 +625,17 @@
             if (
               !o.used &&
               same &&
-              dist < (o.kind === "drone" ? 29 : 39) &&
-              p.h < 45
+              dist < (o.kind === "drone" ? T.radius.drone : T.radius.block) &&
+              p.h < T.radius.obstacleClearHeight
             ) {
               o.used = true;
               if (p.boost > 0) this.destroy(o, true);
               else {
-                this.damage(o, o.kind === "armored" ? 34 : 24, 0.6);
+                this.damage(
+                  o,
+                  o.kind === "armored" ? T.damage.armored : T.damage.obstacle,
+                  T.damage.obstacleSlow,
+                );
                 if (o.kind !== "armored") o.dead = true;
               }
             }
@@ -612,7 +656,8 @@
           )
             continue;
           if (
-            Math.hypot(b.x - o.x, b.y - o.y) < (o.kind === "drone" ? 22 : 32)
+            Math.hypot(b.x - o.x, b.y - o.y) <
+            (o.kind === "drone" ? T.radius.bulletDrone : T.radius.bulletBlock)
           ) {
             b.t = 0;
             if (o.kind !== "armored") {
