@@ -66,6 +66,8 @@
       this.fxRandom = TR.rng(this.seed + this.index * 7919 + 17);
       this.install = null;
       this.serviceT = 0;
+      this.tally = null;
+      this.shopT = 0;
       this.p = {
         z: 0,
         x: 0,
@@ -132,6 +134,7 @@
     }
     next() {
       if (this.install) return;
+      if (this.mode === "service" && !this.shopOpen) return;
       if (!this.endless && this.index === TR.courses.length - 1) {
         this.mode = "victory";
         this.selection = 0;
@@ -159,6 +162,7 @@
     buy(i) {
       const u = UPGRADES[i];
       if (
+        (this.mode === "service" && !this.shopOpen) ||
         this.install ||
         !u ||
         this.up[u.key] >= 3 ||
@@ -186,7 +190,18 @@
       } else if (this.mode === "map") {
         this.launch();
       } else if (this.mode === "service") {
-        if (this.serviceT < 1.15 || this.install) return;
+        const y = this.tally;
+        if (!y.open) {
+          // First press: finish the tally at once. Second press: the shop.
+          if (!y.done) {
+            y.t = y.duration;
+            y.done = true;
+            y.skipped = true;
+            this.emit("total");
+          } else this.openShop();
+          return;
+        }
+        if (this.shopT < T.tally.shopLock || this.install) return;
         if (i === 5) this.next();
         else this.buy(i);
       } else if (this.mode === "options") {
@@ -241,6 +256,7 @@
         over: 2,
         victory: 1,
       }[this.mode];
+      if (this.mode === "service" && !this.shopOpen) return;
       if (n) {
         this.selection = (this.selection + d + n) % n;
         this.emit("select");
@@ -347,6 +363,8 @@
       const earned = met ? 1 : 0;
       if (met) this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
       const pay = this.earnings();
+      this.tally = this.makeTally(pay, this.credits);
+      this.shopT = 0;
       this.reward = {
         bonus,
         credits: pay.total,
@@ -385,6 +403,96 @@
         lines.push(line("target", 1, E.target));
       return { lines, total: lines.reduce((a, l) => a + l.credits, 0) };
     }
+    // The tally's timetable: each line types out, then counts up, in turn;
+    // last the total rolls into the balance. `before` is the balance the
+    // run started the stop with.
+    makeTally(pay, before) {
+      const Y = T.tally;
+      const label = (l) =>
+        ({
+          time: `TIME ${l.count} X ${l.rate} =`,
+          stars: `STARS ${l.count} X ${l.rate} =`,
+          kills: `KILLS ${l.count} X ${l.rate} =`,
+          course: "COURSE CLEARED =",
+          target: "STAR TARGET MET =",
+        })[l.key];
+      let at = 0;
+      const lines = pay.lines.map((l) => {
+        const line = {
+          ...l,
+          label: label(l),
+          note: l.key === "target" ? "SHOCKWAVE +1" : "",
+          start: at,
+        };
+        at += Y.type + Y.count + Y.hold;
+        return line;
+      });
+      return {
+        t: 0,
+        lines,
+        total: pay.total,
+        totalStart: at,
+        duration: at + Y.type + Y.totalRoll + Y.totalHold,
+        before,
+        done: false,
+        skipped: false,
+        open: false,
+        wait: 0,
+        nextTick: 0,
+      };
+    }
+    get shopOpen() {
+      return !!(this.tally && this.tally.open);
+    }
+    openShop() {
+      this.tally.open = true;
+      this.shopT = 0;
+      this.selection = 0;
+      this.emit("select");
+    }
+    // What the tally shows right now.
+    tallyView() {
+      const y = this.tally,
+        Y = T.tally,
+        part = (from, length) => clamp((y.t - from) / length, 0, 1);
+      const lines = y.lines.map((l) => {
+        const typed = part(l.start, Y.type),
+          counted = part(l.start + Y.type, Y.count);
+        return {
+          key: l.key,
+          text: l.label.slice(0, Math.ceil(l.label.length * typed)),
+          value: typed >= 1 ? Math.round(l.credits * counted) : null,
+          note: counted >= 1 ? l.note : "",
+          counted,
+        };
+      });
+      const typed = part(y.totalStart, Y.type),
+        rolled = Math.round(y.total * part(y.totalStart + Y.type, Y.totalRoll));
+      return {
+        lines,
+        total: {
+          text: "TOTAL".slice(0, Math.ceil(5 * typed)),
+          value: typed >= 1 ? y.total : null,
+        },
+        balance: y.before + rolled,
+        done: y.done,
+      };
+    }
+    // The clock as the HUD shows it: at the service stop it drains to zero
+    // while the time line of the tally counts up.
+    clockShown() {
+      if (this.mode !== "service" || !this.tally) return this.time;
+      const line = this.tally.lines.find((l) => l.key === "time");
+      return (
+        this.time *
+        (1 -
+          clamp(
+            (this.tally.t - line.start - T.tally.type) / T.tally.count,
+            0,
+            1,
+          ))
+      );
+    }
     fail() {
       this.mode = "over";
       this.selection = 0;
@@ -410,6 +518,32 @@
             a.bolted = true;
             this.emit("bolt");
           }
+        }
+        // The tally runs on game time, so it is the same on every run.
+        const y = this.tally,
+          Y = T.tally;
+        if (y && y.open) this.shopT += dt;
+        else if (y && y.done) {
+          if (!y.skipped && (y.wait += dt) >= Y.autoOpen) this.openShop();
+        } else if (y && this.serviceT >= Y.delay) {
+          const before = y.t;
+          y.t = Math.min(y.duration, y.t + dt);
+          const reached = (at) => before < at && y.t >= at;
+          for (const l of y.lines)
+            if (l.key === "target" && reached(l.start + Y.type))
+              this.emit("chime");
+          if (reached(y.totalStart + Y.type)) this.emit("total");
+          const counting = y.lines.some(
+            (l) =>
+              l.credits > 0 &&
+              y.t > l.start + Y.type &&
+              y.t < l.start + Y.type + Y.count,
+          );
+          if (counting && y.t >= y.nextTick) {
+            this.emit("tick");
+            y.nextTick = y.t + Y.tick;
+          }
+          if (y.t >= y.duration) y.done = true;
         }
         return;
       }

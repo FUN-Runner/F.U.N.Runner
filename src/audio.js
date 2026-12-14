@@ -135,6 +135,17 @@
           for (let i = 0; i < 4; i++)
             this.tone(260, 100, 0.07, 0.13, "square", i * 0.075);
           break;
+        case "tick": // a tally line counting up
+          this.tone(1250, 1250, 0.022, 0.045, "square");
+          break;
+        case "chime": // the star target bonus
+          this.tone(880, 880, 0.14, 0.11, "triangle");
+          this.tone(1320, 1320, 0.22, 0.11, "triangle", 0.11);
+          break;
+        case "total": // the total landing in the balance
+          this.tone(196, 98, 0.4, 0.2, "sawtooth");
+          this.tone(392, 392, 0.3, 0.09, "triangle");
+          break;
         case "deny":
           this.tone(160, 120, 0.1);
           break;

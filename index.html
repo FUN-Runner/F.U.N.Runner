@@ -281,6 +281,21 @@ const TR = (() => {
       target: 200, // for meeting the star target
       costStep: 0.65, // each level of an upgrade costs this much more
     },
+    // The credit tally shown at the service stop before the shop opens.
+    // Times in seconds. It only displays credits that the finish has already
+    // paid, so skipping it changes nothing.
+    tally: {
+      delay: 1.0, // after the finish, while the craft pulls onto the pad
+      type: 0.15, // a line types out ...
+      count: 0.35, // ... then its credits count up ...
+      hold: 0.1, // ... and it rests before the next line
+      totalRoll: 0.5, // the total rolls into the balance
+      totalHold: 0.3,
+      autoOpen: 0.7, // after an unskipped tally, the shop opens by itself
+      tick: 0.05, // time between counting ticks
+      slide: 0.9, // the shop panel slides in
+      shopLock: 0.4, // the shop ignores input this long after it opens
+    },
     medal: {
       goldTimeLeft: 3, // s left on the clock, with the star target met
       silverShare: 0.6, // share of the star target
@@ -1226,6 +1241,8 @@ const TR = (() => {
       this.fxRandom = TR.rng(this.seed + this.index * 7919 + 17);
       this.install = null;
       this.serviceT = 0;
+      this.tally = null;
+      this.shopT = 0;
       this.p = {
         z: 0,
         x: 0,
@@ -1292,6 +1309,7 @@ const TR = (() => {
     }
     next() {
       if (this.install) return;
+      if (this.mode === "service" && !this.shopOpen) return;
       if (!this.endless && this.index === TR.courses.length - 1) {
         this.mode = "victory";
         this.selection = 0;
@@ -1319,6 +1337,7 @@ const TR = (() => {
     buy(i) {
       const u = UPGRADES[i];
       if (
+        (this.mode === "service" && !this.shopOpen) ||
         this.install ||
         !u ||
         this.up[u.key] >= 3 ||
@@ -1346,7 +1365,18 @@ const TR = (() => {
       } else if (this.mode === "map") {
         this.launch();
       } else if (this.mode === "service") {
-        if (this.serviceT < 1.15 || this.install) return;
+        const y = this.tally;
+        if (!y.open) {
+          // First press: finish the tally at once. Second press: the shop.
+          if (!y.done) {
+            y.t = y.duration;
+            y.done = true;
+            y.skipped = true;
+            this.emit("total");
+          } else this.openShop();
+          return;
+        }
+        if (this.shopT < T.tally.shopLock || this.install) return;
         if (i === 5) this.next();
         else this.buy(i);
       } else if (this.mode === "options") {
@@ -1401,6 +1431,7 @@ const TR = (() => {
         over: 2,
         victory: 1,
       }[this.mode];
+      if (this.mode === "service" && !this.shopOpen) return;
       if (n) {
         this.selection = (this.selection + d + n) % n;
         this.emit("select");
@@ -1507,6 +1538,8 @@ const TR = (() => {
       const earned = met ? 1 : 0;
       if (met) this.charges = Math.min(T.shock.maxCharges, this.charges + 1);
       const pay = this.earnings();
+      this.tally = this.makeTally(pay, this.credits);
+      this.shopT = 0;
       this.reward = {
         bonus,
         credits: pay.total,
@@ -1545,6 +1578,96 @@ const TR = (() => {
         lines.push(line("target", 1, E.target));
       return { lines, total: lines.reduce((a, l) => a + l.credits, 0) };
     }
+    // The tally's timetable: each line types out, then counts up, in turn;
+    // last the total rolls into the balance. `before` is the balance the
+    // run started the stop with.
+    makeTally(pay, before) {
+      const Y = T.tally;
+      const label = (l) =>
+        ({
+          time: `TIME ${l.count} X ${l.rate} =`,
+          stars: `STARS ${l.count} X ${l.rate} =`,
+          kills: `KILLS ${l.count} X ${l.rate} =`,
+          course: "COURSE CLEARED =",
+          target: "STAR TARGET MET =",
+        })[l.key];
+      let at = 0;
+      const lines = pay.lines.map((l) => {
+        const line = {
+          ...l,
+          label: label(l),
+          note: l.key === "target" ? "SHOCKWAVE +1" : "",
+          start: at,
+        };
+        at += Y.type + Y.count + Y.hold;
+        return line;
+      });
+      return {
+        t: 0,
+        lines,
+        total: pay.total,
+        totalStart: at,
+        duration: at + Y.type + Y.totalRoll + Y.totalHold,
+        before,
+        done: false,
+        skipped: false,
+        open: false,
+        wait: 0,
+        nextTick: 0,
+      };
+    }
+    get shopOpen() {
+      return !!(this.tally && this.tally.open);
+    }
+    openShop() {
+      this.tally.open = true;
+      this.shopT = 0;
+      this.selection = 0;
+      this.emit("select");
+    }
+    // What the tally shows right now.
+    tallyView() {
+      const y = this.tally,
+        Y = T.tally,
+        part = (from, length) => clamp((y.t - from) / length, 0, 1);
+      const lines = y.lines.map((l) => {
+        const typed = part(l.start, Y.type),
+          counted = part(l.start + Y.type, Y.count);
+        return {
+          key: l.key,
+          text: l.label.slice(0, Math.ceil(l.label.length * typed)),
+          value: typed >= 1 ? Math.round(l.credits * counted) : null,
+          note: counted >= 1 ? l.note : "",
+          counted,
+        };
+      });
+      const typed = part(y.totalStart, Y.type),
+        rolled = Math.round(y.total * part(y.totalStart + Y.type, Y.totalRoll));
+      return {
+        lines,
+        total: {
+          text: "TOTAL".slice(0, Math.ceil(5 * typed)),
+          value: typed >= 1 ? y.total : null,
+        },
+        balance: y.before + rolled,
+        done: y.done,
+      };
+    }
+    // The clock as the HUD shows it: at the service stop it drains to zero
+    // while the time line of the tally counts up.
+    clockShown() {
+      if (this.mode !== "service" || !this.tally) return this.time;
+      const line = this.tally.lines.find((l) => l.key === "time");
+      return (
+        this.time *
+        (1 -
+          clamp(
+            (this.tally.t - line.start - T.tally.type) / T.tally.count,
+            0,
+            1,
+          ))
+      );
+    }
     fail() {
       this.mode = "over";
       this.selection = 0;
@@ -1570,6 +1693,32 @@ const TR = (() => {
             a.bolted = true;
             this.emit("bolt");
           }
+        }
+        // The tally runs on game time, so it is the same on every run.
+        const y = this.tally,
+          Y = T.tally;
+        if (y && y.open) this.shopT += dt;
+        else if (y && y.done) {
+          if (!y.skipped && (y.wait += dt) >= Y.autoOpen) this.openShop();
+        } else if (y && this.serviceT >= Y.delay) {
+          const before = y.t;
+          y.t = Math.min(y.duration, y.t + dt);
+          const reached = (at) => before < at && y.t >= at;
+          for (const l of y.lines)
+            if (l.key === "target" && reached(l.start + Y.type))
+              this.emit("chime");
+          if (reached(y.totalStart + Y.type)) this.emit("total");
+          const counting = y.lines.some(
+            (l) =>
+              l.credits > 0 &&
+              y.t > l.start + Y.type &&
+              y.t < l.start + Y.type + Y.count,
+          );
+          if (counting && y.t >= y.nextTick) {
+            this.emit("tick");
+            y.nextTick = y.t + Y.tick;
+          }
+          if (y.t >= y.duration) y.done = true;
         }
         return;
       }
@@ -2056,6 +2205,17 @@ const TR = (() => {
           for (let i = 0; i < 4; i++)
             this.tone(260, 100, 0.07, 0.13, "square", i * 0.075);
           break;
+        case "tick": // a tally line counting up
+          this.tone(1250, 1250, 0.022, 0.045, "square");
+          break;
+        case "chime": // the star target bonus
+          this.tone(880, 880, 0.14, 0.11, "triangle");
+          this.tone(1320, 1320, 0.22, 0.11, "triangle", 0.11);
+          break;
+        case "total": // the total landing in the balance
+          this.tone(196, 98, 0.4, 0.2, "sawtooth");
+          this.tone(392, 392, 0.3, 0.09, "triangle");
+          break;
         case "deny":
           this.tone(160, 120, 0.1);
           break;
@@ -2472,6 +2632,7 @@ const TR = (() => {
     "<": "00001/00010/00100/01000/00100/00010/00001",
     "%": "11001/11010/00100/01000/10110/00110/00000",
     "?": "01110/10001/00001/00010/00100/00000/00100",
+    "=": "00000/00000/11111/00000/11111/00000/00000",
   };
   for (const k in glyphs) glyphs[k] = glyphs[k].split("/");
   class Renderer {
@@ -2923,8 +3084,48 @@ const TR = (() => {
       faces.sort((a, b) => b.d - a.d);
       for (const f of faces) this.poly(f.p, f.c, true);
     }
+    // The credit tally: where the shop will slide in, until it does.
+    tallyPanel(game) {
+      const y = game.tally;
+      if (!y || game.serviceT < TR.TUNING.tally.delay) return;
+      if (game.shopOpen && game.shopT >= TR.TUNING.tally.slide) return;
+      const v = game.tallyView(),
+        x = 372,
+        w = 258,
+        right = x + w - 12;
+      this.poly(
+        [x, 44, x + w - 8, 44, x + w, 52, x + w, 300, x + 8, 300, x, 292],
+        "#132637",
+      );
+      this.line(x + 3, 45, x + w - 10, 45, "#e1b36f", 2);
+      this.text("RUN PAYOUT", x + 12, 54, "#f3ce81", 2);
+      v.lines.forEach((l, i) => {
+        const top = 82 + i * 27;
+        this.text(l.text, x + 12, top + 3, "#b9d3d5", 1);
+        if (l.value !== null)
+          this.text(l.value, right, top, "#f2e7ce", 2, "right");
+        if (l.note) this.text(l.note, x + 12, top + 14, "#c4b5ef", 1);
+      });
+      const base = 82 + v.lines.length * 27 + 4;
+      this.line(x + 12, base, right, base, "#668d9c", 1);
+      this.text(v.total.text, x + 12, base + 9, "#f3ce81", 2);
+      if (v.total.value !== null) {
+        this.text(v.total.value, right, base + 9, "#f3ce81", 2, "right");
+        this.text("CREDITS", x + 12, base + 33, "#c4e4db", 2);
+        this.text(v.balance, right, base + 33, "#c4e4db", 2, "right");
+      }
+      this.text(
+        v.done ? "FIRE OR ENTER: OPEN SHOP" : "FIRE OR ENTER: SKIP",
+        x + 12,
+        285,
+        "#9db7c0",
+        1,
+      );
+    }
     servicePanel(game) {
-      const q = TR.smooth((game.serviceT - 0.45) / 0.9),
+      const q = game.shopOpen
+          ? TR.smooth(game.shopT / TR.TUNING.tally.slide)
+          : 0,
         x = 640 - 270 * q;
       if (q <= 0) return;
       this.poly([x, 36, 640, 36, 640, 400, x + 12, 400, x, 388], "#132637");
@@ -3235,6 +3436,7 @@ const TR = (() => {
         this.object({ kind: "servicepad", z: game.track.len + 210 }, game);
         this.vehicle(game);
         this.hud(game);
+        this.tallyPanel(game);
         this.servicePanel(game);
       } else this.hud(game);
     }
@@ -3579,7 +3781,7 @@ const TR = (() => {
       );
       this.text("TIME", 320, 3, "#9db6bf", 1, "center");
       this.text(
-        String(Math.ceil(game.time)).padStart(2, "0"),
+        String(Math.ceil(game.clockShown())).padStart(2, "0"),
         320,
         12,
         game.time < 8 ? "#ff7662" : "#f3ce78",
@@ -3787,6 +3989,8 @@ const TR = (() => {
       (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
     );
     if (b) b.action();
+    // During the credit tally a click anywhere skips it, then opens the shop.
+    else if (game.mode === "service" && !game.shopOpen) game.action();
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
     cv.addEventListener(event, () => (activePointer = false));

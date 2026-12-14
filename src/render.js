@@ -48,6 +48,7 @@
     "<": "00001/00010/00100/01000/00100/00010/00001",
     "%": "11001/11010/00100/01000/10110/00110/00000",
     "?": "01110/10001/00001/00010/00100/00000/00100",
+    "=": "00000/00000/11111/00000/11111/00000/00000",
   };
   for (const k in glyphs) glyphs[k] = glyphs[k].split("/");
   class Renderer {
@@ -499,8 +500,48 @@
       faces.sort((a, b) => b.d - a.d);
       for (const f of faces) this.poly(f.p, f.c, true);
     }
+    // The credit tally: where the shop will slide in, until it does.
+    tallyPanel(game) {
+      const y = game.tally;
+      if (!y || game.serviceT < TR.TUNING.tally.delay) return;
+      if (game.shopOpen && game.shopT >= TR.TUNING.tally.slide) return;
+      const v = game.tallyView(),
+        x = 372,
+        w = 258,
+        right = x + w - 12;
+      this.poly(
+        [x, 44, x + w - 8, 44, x + w, 52, x + w, 300, x + 8, 300, x, 292],
+        "#132637",
+      );
+      this.line(x + 3, 45, x + w - 10, 45, "#e1b36f", 2);
+      this.text("RUN PAYOUT", x + 12, 54, "#f3ce81", 2);
+      v.lines.forEach((l, i) => {
+        const top = 82 + i * 27;
+        this.text(l.text, x + 12, top + 3, "#b9d3d5", 1);
+        if (l.value !== null)
+          this.text(l.value, right, top, "#f2e7ce", 2, "right");
+        if (l.note) this.text(l.note, x + 12, top + 14, "#c4b5ef", 1);
+      });
+      const base = 82 + v.lines.length * 27 + 4;
+      this.line(x + 12, base, right, base, "#668d9c", 1);
+      this.text(v.total.text, x + 12, base + 9, "#f3ce81", 2);
+      if (v.total.value !== null) {
+        this.text(v.total.value, right, base + 9, "#f3ce81", 2, "right");
+        this.text("CREDITS", x + 12, base + 33, "#c4e4db", 2);
+        this.text(v.balance, right, base + 33, "#c4e4db", 2, "right");
+      }
+      this.text(
+        v.done ? "FIRE OR ENTER: OPEN SHOP" : "FIRE OR ENTER: SKIP",
+        x + 12,
+        285,
+        "#9db7c0",
+        1,
+      );
+    }
     servicePanel(game) {
-      const q = TR.smooth((game.serviceT - 0.45) / 0.9),
+      const q = game.shopOpen
+          ? TR.smooth(game.shopT / TR.TUNING.tally.slide)
+          : 0,
         x = 640 - 270 * q;
       if (q <= 0) return;
       this.poly([x, 36, 640, 36, 640, 400, x + 12, 400, x, 388], "#132637");
@@ -811,6 +852,7 @@
         this.object({ kind: "servicepad", z: game.track.len + 210 }, game);
         this.vehicle(game);
         this.hud(game);
+        this.tallyPanel(game);
         this.servicePanel(game);
       } else this.hud(game);
     }
@@ -1155,7 +1197,7 @@
       );
       this.text("TIME", 320, 3, "#9db6bf", 1, "center");
       this.text(
-        String(Math.ceil(game.time)).padStart(2, "0"),
+        String(Math.ceil(game.clockShown())).padStart(2, "0"),
         320,
         12,
         game.time < 8 ? "#ff7662" : "#f3ce78",

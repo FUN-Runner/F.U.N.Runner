@@ -96,6 +96,18 @@ def main():
         assert mode() == "service"
         shot("service")
 
+        # The credit tally plays first. Enter skips it, Enter again opens
+        # the shop, and the shop takes input once it has slid in.
+        page.wait_for_timeout(600)
+        shot("tally")
+        assert not page.evaluate("__tr.game.shopOpen")
+        page.keyboard.press("Enter")
+        assert page.evaluate("__tr.game.tally.done")
+        shot("tally-done")
+        page.keyboard.press("Enter")
+        assert page.evaluate("__tr.game.shopOpen")
+        page.wait_for_timeout(1100)
+
         # Buy the first upgrade and watch it install. The forced finish pays
         # little, so top the balance up first.
         page.evaluate("__tr.game.credits=1000")

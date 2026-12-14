@@ -48,6 +48,9 @@ for (let ship = 0; ship < 3; ship++) {
   check(g.mode === "service", "training can be finished on autopilot " + ship);
   const s = g.stat.speed;
   g.credits = 10000;
+  check(!g.buy(0), "shop is shut during the tally");
+  g.action(); // skip the tally
+  g.action(); // open the shop
   g.update(2);
   check(g.buy(0), "purchase engine");
   check(g.stat.speed > s, "upgrade stat");
@@ -430,6 +433,124 @@ for (const [ship, up, label] of [
     "camRollFactor 1 rolls the camera with the craft",
   );
   TR.TUNING.camRollFactor = saved;
+}
+// ---- The credit tally before the shop ----
+{
+  // Finish course 2 with the star target met, a few kills and time in hand.
+  const finished = () => {
+    const g = clearCourse(1);
+    g.credits = 40;
+    g.stars = g.track.target;
+    g.kills = 3;
+    g.time = 30.7;
+    g.p.z = g.track.len - 1;
+    g.update(TR.STEP);
+    return g;
+  };
+  const Y = TR.TUNING.tally,
+    E = TR.TUNING.economy;
+  const g = finished();
+  check(g.mode === "service" && g.tally, "finishing starts the tally");
+  check(g.credits === 40 + g.reward.credits, "credits are paid at the finish");
+  const paid = g.credits;
+  // Watch it play out on game time.
+  let seconds = 0,
+    order = [],
+    sounds = { tick: 0, chime: 0, total: 0 };
+  check(g.clockShown() === g.time, "clock is full before the tally");
+  while (!g.shopOpen && seconds < 12) {
+    g.events.length = 0;
+    g.update(TR.STEP);
+    seconds += TR.STEP;
+    for (const e of g.events) if (e.type in sounds) sounds[e.type]++;
+    const v = g.tallyView();
+    v.lines.forEach((l) => {
+      if (l.text && !order.includes(l.key)) order.push(l.key);
+    });
+    if (!g.tally.done) {
+      check(!g.buy(0), "no purchase while the tally runs");
+      if (g.credits !== paid) throw new Error("tally changed the balance");
+    }
+  }
+  const view = g.tallyView();
+  check(
+    order.join() === "time,stars,kills,course,target",
+    "lines appear one at a time, in order: " + order,
+  );
+  check(
+    view.lines.reduce((a, l) => a + l.value, 0) === g.reward.credits,
+    "the displayed lines sum to the credits awarded",
+  );
+  check(
+    view.total.value === g.reward.credits && view.balance === paid,
+    "the total rolls into the balance",
+  );
+  const byKey = Object.fromEntries(view.lines.map((l) => [l.key, l]));
+  check(
+    byKey.time.text === `TIME 30 X ${E.perSecond} =` &&
+      byKey.time.value === 30 * E.perSecond &&
+      byKey.stars.text === `STARS ${g.stars} X ${E.perStar} =` &&
+      byKey.kills.value === 3 * E.perKill &&
+      byKey.target.note === "SHOCKWAVE +1",
+    "lines show their working at the TUNING rates",
+  );
+  check(g.clockShown() === 0, "the clock has drained to zero");
+  check(g.credits === paid, "watching the tally leaves the balance alone");
+  const length = Y.delay + g.tally.duration;
+  check(
+    length >= 4 && length <= 5.2,
+    `the tally takes 4 to 5 s (${length.toFixed(1)})`,
+  );
+  check(
+    g.shopOpen && seconds < length + Y.autoOpen + 0.1,
+    "then the shop opens",
+  );
+  check(
+    sounds.tick > 20 && sounds.chime === 1 && sounds.total === 1,
+    "ticks while counting, one chime for the target, one tone for the total",
+  );
+  // Skipping: first press completes the tally, second opens the shop.
+  const s = finished();
+  for (let i = 0; i < 150; i++) s.update(TR.STEP);
+  check(!s.tally.done, "still counting after 1.25 s");
+  s.action();
+  check(s.tally.done && !s.shopOpen, "first press skips to the finished tally");
+  check(
+    JSON.stringify(s.tallyView().lines.map((l) => l.value)) ===
+      JSON.stringify(view.lines.map((l) => l.value)) &&
+      s.tallyView().balance === paid,
+    "a skipped tally shows the same figures",
+  );
+  for (let i = 0; i < 360; i++) s.update(TR.STEP);
+  check(!s.shopOpen, "after a skip the shop waits for a second press");
+  s.credits += 1000;
+  check(
+    !s.buy(0) && s.credits === paid + 1000,
+    "the shop rejects purchases until then",
+  );
+  s.credits -= 1000;
+  s.action();
+  check(
+    s.shopOpen && s.credits === paid,
+    "second press opens the shop; same balance",
+  );
+  s.action(0);
+  check(s.up.engine === 0, "the shop ignores input just after it opens");
+  for (let i = 0; i < 60; i++) s.update(TR.STEP);
+  s.credits = 1000;
+  s.action(0);
+  check(s.up.engine === 1, "and takes purchases once it is in");
+  // A run that misses the star target has no target line.
+  const m = finished.call(null);
+  const miss = clearCourse(1);
+  miss.stars = 0;
+  miss.p.z = miss.track.len - 1;
+  miss.update(TR.STEP);
+  check(
+    !miss.tally.lines.some((l) => l.key === "target") &&
+      m.tally.lines.some((l) => l.key === "target"),
+    "the target line appears only when the target is met",
+  );
 }
 // The craft stays fully on screen, between the HUD bars, at both road rails
 // and at the highest wall angles, for every vehicle.

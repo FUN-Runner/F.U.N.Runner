@@ -99,6 +99,8 @@
       (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
     );
     if (b) b.action();
+    // During the credit tally a click anywhere skips it, then opens the shop.
+    else if (game.mode === "service" && !game.shopOpen) game.action();
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
     cv.addEventListener(event, () => (activePointer = false));

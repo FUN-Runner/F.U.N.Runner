@@ -280,6 +280,21 @@ const TR = (() => {
       target: 200, // for meeting the star target
       costStep: 0.65, // each level of an upgrade costs this much more
     },
+    // The credit tally shown at the service stop before the shop opens.
+    // Times in seconds. It only displays credits that the finish has already
+    // paid, so skipping it changes nothing.
+    tally: {
+      delay: 1.0, // after the finish, while the craft pulls onto the pad
+      type: 0.15, // a line types out ...
+      count: 0.35, // ... then its credits count up ...
+      hold: 0.1, // ... and it rests before the next line
+      totalRoll: 0.5, // the total rolls into the balance
+      totalHold: 0.3,
+      autoOpen: 0.7, // after an unskipped tally, the shop opens by itself
+      tick: 0.05, // time between counting ticks
+      slide: 0.9, // the shop panel slides in
+      shopLock: 0.4, // the shop ignores input this long after it opens
+    },
     medal: {
       goldTimeLeft: 3, // s left on the clock, with the star target met
       silverShare: 0.6, // share of the star target
