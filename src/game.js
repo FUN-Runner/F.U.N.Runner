@@ -243,10 +243,17 @@
         if (i === 0) this.resume();
         else if (i === 1) this.restart();
         else this.back();
+      } else if (this.mode === "retry") {
+        this.restart();
       } else if (this.mode === "over") {
         if (i === 0) this.restart();
         else this.back();
       } else if (this.mode === "victory") this.back();
+    }
+    // Leave the retry offer for the game-over menu.
+    giveUp() {
+      this.mode = "over";
+      this.selection = 0;
     }
     cycle(d) {
       this.shipIndex = (this.shipIndex + d + SHIPS.length) % SHIPS.length;
@@ -285,6 +292,7 @@
         options: 4,
         service: 6,
         paused: 3,
+        retry: 1,
         over: 2,
         victory: 1,
       }[this.mode];
@@ -530,7 +538,9 @@
       );
     }
     fail() {
-      this.mode = "over";
+      // Offer the same course again, on a countdown.
+      this.mode = "retry";
+      this.retryT = T.retry.seconds;
       this.selection = 0;
       this.save();
       this.emit("fail", "TIME EXPIRED");
@@ -594,6 +604,13 @@
           this.mode = "play";
           this.say("GO!", "go");
         }
+        return;
+      }
+      if (this.mode === "retry") {
+        const before = Math.ceil(this.retryT);
+        this.retryT -= dt;
+        if (this.retryT <= 0) this.giveUp();
+        else if (Math.ceil(this.retryT) !== before) this.emit("count");
         return;
       }
       if (this.mode !== "play") return;

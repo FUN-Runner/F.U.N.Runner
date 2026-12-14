@@ -44,6 +44,7 @@
     if (k === "Escape" || k === "KeyP") {
       if (["play", "countdown", "paused"].includes(game.mode)) game.pause();
       else if (["garage", "options", "map"].includes(game.mode)) game.back();
+      else if (game.mode === "retry" && k === "Escape") game.giveUp();
       return;
     }
     if (game.mode === "play") {
@@ -101,6 +102,8 @@
     if (b) b.action();
     // During the credit tally a click anywhere skips it, then opens the shop.
     else if (game.mode === "service" && !game.shopOpen) game.action();
+    // A click anywhere takes the retry offer.
+    else if (game.mode === "retry") game.action();
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
     cv.addEventListener(event, () => (activePointer = false));

@@ -308,6 +308,9 @@ const TR = (() => {
       slide: 0.9, // the shop panel slides in
       shopLock: 0.4, // the shop ignores input this long after it opens
     },
+    // After the clock runs out, a retry of the same course is offered for
+    // this many seconds before the game-over menu.
+    retry: { seconds: 15 },
     medal: {
       goldTimeLeft: 3, // s left on the clock, with the star target met
       silverShare: 0.6, // share of the star target
@@ -1432,10 +1435,17 @@ const TR = (() => {
         if (i === 0) this.resume();
         else if (i === 1) this.restart();
         else this.back();
+      } else if (this.mode === "retry") {
+        this.restart();
       } else if (this.mode === "over") {
         if (i === 0) this.restart();
         else this.back();
       } else if (this.mode === "victory") this.back();
+    }
+    // Leave the retry offer for the game-over menu.
+    giveUp() {
+      this.mode = "over";
+      this.selection = 0;
     }
     cycle(d) {
       this.shipIndex = (this.shipIndex + d + SHIPS.length) % SHIPS.length;
@@ -1474,6 +1484,7 @@ const TR = (() => {
         options: 4,
         service: 6,
         paused: 3,
+        retry: 1,
         over: 2,
         victory: 1,
       }[this.mode];
@@ -1719,7 +1730,9 @@ const TR = (() => {
       );
     }
     fail() {
-      this.mode = "over";
+      // Offer the same course again, on a countdown.
+      this.mode = "retry";
+      this.retryT = T.retry.seconds;
       this.selection = 0;
       this.save();
       this.emit("fail", "TIME EXPIRED");
@@ -1783,6 +1796,13 @@ const TR = (() => {
           this.mode = "play";
           this.say("GO!", "go");
         }
+        return;
+      }
+      if (this.mode === "retry") {
+        const before = Math.ceil(this.retryT);
+        this.retryT -= dt;
+        if (this.retryT <= 0) this.giveUp();
+        else if (Math.ceil(this.retryT) !== before) this.emit("count");
         return;
       }
       if (this.mode !== "play") return;
@@ -3992,6 +4012,19 @@ const TR = (() => {
           },
           { label: "BACK", action: () => game.back() },
         ]);
+      } else if (game.mode === "retry") {
+        this.world(game);
+        this.overlay(
+          game,
+          "OUT OF TIME",
+          "SAME COURSE, SAME CRAFT. ESC FOR THE MENU.",
+          [
+            {
+              label: "TRY AGAIN   " + Math.ceil(game.retryT),
+              action: () => game.restart(),
+            },
+          ],
+        );
       } else if (game.mode === "over") {
         this.world(game);
         this.overlay(game, "TIME EXPIRED", "SCORE " + Math.floor(game.score), [
@@ -4065,6 +4098,7 @@ const TR = (() => {
     if (k === "Escape" || k === "KeyP") {
       if (["play", "countdown", "paused"].includes(game.mode)) game.pause();
       else if (["garage", "options", "map"].includes(game.mode)) game.back();
+      else if (game.mode === "retry" && k === "Escape") game.giveUp();
       return;
     }
     if (game.mode === "play") {
@@ -4122,6 +4156,8 @@ const TR = (() => {
     if (b) b.action();
     // During the credit tally a click anywhere skips it, then opens the shop.
     else if (game.mode === "service" && !game.shopOpen) game.action();
+    // A click anywhere takes the retry offer.
+    else if (game.mode === "retry") game.action();
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
     cv.addEventListener(event, () => (activePointer = false));

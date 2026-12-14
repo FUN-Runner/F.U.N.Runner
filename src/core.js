@@ -307,6 +307,9 @@ const TR = (() => {
       slide: 0.9, // the shop panel slides in
       shopLock: 0.4, // the shop ignores input this long after it opens
     },
+    // After the clock runs out, a retry of the same course is offered for
+    // this many seconds before the game-over menu.
+    retry: { seconds: 15 },
     medal: {
       goldTimeLeft: 3, // s left on the clock, with the star target met
       silverShare: 0.6, // share of the star target

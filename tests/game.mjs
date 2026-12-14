@@ -76,9 +76,28 @@ for (let ship = 0; ship < 3; ship++) {
   for (let i = 0; i < 350; i++) g.update(TR.STEP);
   g.time = 0.001;
   g.update(TR.STEP);
-  check(g.mode === "over", "timeout");
+  // Out of time: a retry of the same course is offered for 15 s, then the
+  // game-over menu takes its place.
+  check(g.mode === "retry", "timeout offers a retry");
+  const offer = TR.TUNING.retry.seconds;
+  let counts = 0;
+  g.events.length = 0;
+  for (let i = 0; i < 120 * (offer - 0.5); i++) g.update(TR.STEP);
+  counts = g.events.filter((e) => e.type === "count").length;
+  check(g.mode === "retry" && counts === offer - 1, "the offer counts down");
+  for (let i = 0; i < 120; i++) g.update(TR.STEP);
+  check(g.mode === "over", "then falls back to the game-over menu");
   g.restart();
   check(g.mode === "map" && g.up.engine === 1, "retry retains upgrades");
+  g.launch();
+  for (let i = 0; i < 350; i++) g.update(TR.STEP);
+  g.time = 0.001;
+  g.update(TR.STEP);
+  g.action();
+  check(
+    g.mode === "map" && g.index === 1 && g.up.engine === 1,
+    "taking the offer restarts the same course",
+  );
 }
 // Road/tunnel joins share the exact low-poly floor and rail vertices.
 for (let i = 0; i < 6; i++) {

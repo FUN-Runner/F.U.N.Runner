@@ -1277,6 +1277,19 @@
           },
           { label: "BACK", action: () => game.back() },
         ]);
+      } else if (game.mode === "retry") {
+        this.world(game);
+        this.overlay(
+          game,
+          "OUT OF TIME",
+          "SAME COURSE, SAME CRAFT. ESC FOR THE MENU.",
+          [
+            {
+              label: "TRY AGAIN   " + Math.ceil(game.retryT),
+              action: () => game.restart(),
+            },
+          ],
+        );
       } else if (game.mode === "over") {
         this.world(game);
         this.overlay(game, "TIME EXPIRED", "SCORE " + Math.floor(game.score), [
