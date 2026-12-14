@@ -1145,6 +1145,67 @@ for (const [ship, up, label] of [
   g.damage({ kind: "drone" }, D.obstacle);
   check(g.chain === 0, "running into an obstacle still resets the chain");
 }
+// 5. Traffic stops exactly at the end of its stretch, and the shockwave's
+// ring is drawn where the simulated front is.
+{
+  const g = clearCourse(2);
+  const t = g.track;
+  for (const env of ["tube", "flat"]) {
+    const o = { ...t.objects.find((o) => o.move && o.env === env) };
+    o.z = o.until - 1; // less than one step short of the end
+    o.awake = true;
+    g.objects = [o];
+    Object.assign(g.p, { z: o.z - 250, v: g.stat.speed });
+    g.time = 99;
+    g.update(TR.STEP);
+    check(
+      o.z === o.until && t.segAt(o.z).type === env,
+      `traffic is clamped to the end of its stretch (${env})`,
+    );
+    g.p.z = o.z - 250;
+    g.update(TR.STEP);
+    check(o.z === o.until, `and stays there (${env})`);
+  }
+  // The ring: change the shockwave's numbers and the drawing follows.
+  const S = TR.TUNING.shock;
+  const kept = { ...S };
+  const any = new Proxy(function () {}, {
+    get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
+    apply: () => any,
+    set: () => true,
+  });
+  const renderer = new TR.Renderer({ getContext: () => any });
+  const drawnAt = () => {
+    const h = clearCourse(2);
+    Object.assign(h.p, { v: h.stat.speed });
+    h.time = 99;
+    h.charges = 1;
+    h.shock();
+    for (let i = 0; i < 40; i++) h.update(TR.STEP);
+    const seen = [];
+    const project = renderer.project;
+    renderer.project = function (z, ...rest) {
+      seen.push(z);
+      return project.call(this, z, ...rest);
+    };
+    renderer.render(h);
+    renderer.project = project;
+    return { front: h.shockFront(), seen, h };
+  };
+  for (const [duration, speed] of [
+    [kept.duration, kept.speed],
+    [1.7, 1900],
+  ]) {
+    Object.assign(S, { duration, speed });
+    const { front, seen, h } = drawnAt();
+    check(
+      Math.abs(front - (h.p.z + (duration - h.shockT) * speed)) < 1e-9 &&
+        seen.includes(front),
+      `the shockwave ring is drawn at the simulated front (${duration} s, ${speed} u/s)`,
+    );
+  }
+  Object.assign(S, kept);
+}
 // ---- The credit tally before the shop ----
 {
   // Finish course 2 with the star target met, a few kills and time in hand.

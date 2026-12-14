@@ -446,6 +446,11 @@
       this.burst(o.z, o.x || 0, o.y || 0, "#ff9d39", 18);
       this.emit("explode");
     }
+    // How far along the track the front of the shockwave has reached. The
+    // damage and the drawn ring both go by this.
+    shockFront() {
+      return this.p.z + (T.shock.duration - this.shockT) * T.shock.speed;
+    }
     shock() {
       if (this.mode !== "play" || this.charges <= 0 || this.shockT > 0.1)
         return false;
@@ -884,7 +889,7 @@
       const shockStart = this.shockT;
       this.shockT = Math.max(0, this.shockT - dt);
       if (shockStart > 0) {
-        const front = p.z + (T.shock.duration - this.shockT) * T.shock.speed;
+        const front = this.shockFront();
         for (const o of this.objects)
           if (!o.dead && o.z >= old - 30 && o.z < front) {
             if (["drone", "block", "armored", "flyer"].includes(o.kind))
@@ -898,7 +903,8 @@
           // Traffic drives on once the craft is near, until it is passed.
           if (!o.awake && o.z - p.z < o.wake) o.awake = true;
           if (o.awake && o.z > p.z - 300 && o.z < o.until) {
-            o.z += o.move * s.speed * dt;
+            // It stops at the end of its stretch, never a step past it.
+            o.z = Math.min(o.until, o.z + o.move * s.speed * dt);
             t.place(o);
           }
         } else if (o.kind === "flyer") {

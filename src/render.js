@@ -895,8 +895,7 @@
         }
       }
       if (game.shockT > 0) {
-        const z = p.z + (1.05 - game.shockT) * 3000,
-          pp = this.project(z);
+        const pp = this.project(game.shockFront());
         if (pp) {
           g.strokeStyle = "#eaf8d5";
           g.lineWidth = Math.max(1, 5 * pp[2]);
