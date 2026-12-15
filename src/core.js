@@ -280,6 +280,23 @@ const TR = (() => {
       // side does not sink into the road: 1 lifts it fully, 0 not at all.
       rollLift: 1,
     },
+    // Side thrusters. When steering starts, or swaps sides, the thruster on
+    // the far side of the craft fires: a short puff and a soft sound. Seen
+    // and heard only; nothing in a run depends on them.
+    thruster: {
+      startAt: 0.3, // steering input beyond this share counts as steering
+      stopAt: 0.1, // and under this it has stopped
+      // A turn the other way within this long of the last one is a reversal,
+      // which fires a bigger puff.
+      reverseWithin: 0.3, // s
+      minGap: 0.1, // s between puffs
+      puffs: 6, // particles in a puff ...
+      reversePuffs: 10, // ... and in a reversal's
+      life: 0.3, // s
+      speed: 110, // u/s out to the side
+      drift: 200, // u/s a puff falls behind the craft
+      color: "#dff3f0",
+    },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
       catchHeight: 5, // u above the ramp top that still counts as on it

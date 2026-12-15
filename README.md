@@ -63,6 +63,7 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 - With no input the craft coasts on its own damping (`roadCoast`, `tunnelCoast` in `TUNING.weight`), lower than before, so it carries on after the steering is let go and swings a little past the floor of a tunnel before it settles. Heavier craft have more ramp and more carry. The natural line is flown with the Vector's `tunnelCoast`.
 - On the road the view follows `TUNING.camera.sideFollow` (0.45) of the craft's sideways position near the centre line, a little late (`sideRate`). Toward the rails it follows more, so that the craft's side is never further than `sideReach` from the centre of the view: the whole craft stays on screen however hard it is steered.
 - The body rolls into a turn and points its nose at it, on a spring that swings a little past, so the craft rocks back the other way when the steering stops (`TUNING.body`). It rolls about its low side, and the view rolls about the craft. These are drawn only.
+- When steering starts, the side thruster on the far side fires a short puff with a soft sound; swapping sides fires a bigger one (`TUNING.thruster`). They are seen and heard only.
 - The backtick key shows a hidden tuning panel: live sliders for these numbers, a reset, and a button that copies the values as JSON laid out as `TUNING` is. Nothing it changes is saved, and the stored time limits are not recomputed, so a value worth keeping goes into `src/core.js` and then `node tools/limits.mjs --write`.
 
 ## v0.3 changes

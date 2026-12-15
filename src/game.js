@@ -147,6 +147,10 @@
         inv: 0,
         cool: 0,
         steer: 0, // the steering in effect, after the ramp
+        thrust: 0, // which way the side thrusters are pushing: -1, 0, 1
+        thrustWas: 0, // the way they last pushed
+        thrustIdle: 9, // s since they last pushed
+        puffWait: 0,
         bank: 0,
         bankV: 0,
         yaw: 0,
@@ -376,6 +380,36 @@
         });
       }
       if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
+    }
+    // A side thruster fires. Steering to `side` (1 is right) is pushed by
+    // the thruster on the other side, so the puff leaves from there,
+    // outward along the surface the craft rides.
+    puff(side, reverse) {
+      const J = T.thruster,
+        p = this.p,
+        random = this.fxRandom,
+        surface = p.tube ? p.a - PI / 2 : 0,
+        c = Math.cos(surface),
+        s = Math.sin(surface),
+        out = -side;
+      for (let i = 0; i < (reverse ? J.reversePuffs : J.puffs); i++) {
+        const X = out * (this.halfWidth + 2),
+          Y = -3 - random() * 6,
+          vX = out * J.speed * (0.5 + random()),
+          vY = (random() - 0.5) * J.speed * 0.5;
+        this.fx.push({
+          z: p.z - 12 + random() * 24,
+          x: p.sx + X * c - Y * s,
+          y: p.sy + X * s + Y * c,
+          vx: vX * c - vY * s,
+          vy: vX * s + vY * c,
+          vz: p.v - J.drift * (0.5 + random()),
+          t: J.life * (0.6 + 0.4 * random()),
+          col: J.color,
+        });
+      }
+      if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
+      this.emit(reverse ? "thrustback" : "thrust");
     }
     damage(o, d, slow = T.damage.defaultSlow) {
       const p = this.p;
@@ -807,6 +841,28 @@
           ? control
           : p.steer + clamp(control - p.steer, -slew, slew);
       const turn = p.steer;
+      // Side thrusters: a puff when steering starts or swaps sides.
+      const J = T.thruster,
+        size = Math.abs(control),
+        side =
+          size > J.startAt
+            ? Math.sign(control)
+            : size < J.stopAt
+              ? 0
+              : p.thrust;
+      p.puffWait -= dt;
+      if (side && side !== p.thrust && p.puffWait <= 0) {
+        this.puff(
+          side,
+          p.thrustWas === -side && p.thrustIdle < J.reverseWithin,
+        );
+        p.puffWait = J.minGap;
+      }
+      p.thrust = side;
+      if (side) {
+        p.thrustWas = side;
+        p.thrustIdle = 0;
+      } else p.thrustIdle += dt;
       const seg = t.segAt(p.z);
       let want = seg.type === "tube";
       if (want && !p.tube) {

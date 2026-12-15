@@ -123,6 +123,17 @@ def main():
         assert mode() == "play"
         shot("race")
 
+        # Steering fires a side thruster: a puff is in the air a moment
+        # after a steering key goes down.
+        page.keyboard.down("ArrowRight")
+        page.wait_for_timeout(60)
+        assert page.evaluate(
+            "__tr.game.fx.some(f => f.col === TR.TUNING.thruster.color)"
+        )
+        assert page.evaluate("__tr.game.p.steer") > 0
+        page.keyboard.up("ArrowRight")
+        page.wait_for_timeout(300)
+
         # A gamepad (faked here): the stick steers as a float with the
         # deadzone removed, the d-pad steers fully, and Start pauses.
         page.evaluate(

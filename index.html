@@ -281,6 +281,23 @@ const TR = (() => {
       // side does not sink into the road: 1 lifts it fully, 0 not at all.
       rollLift: 1,
     },
+    // Side thrusters. When steering starts, or swaps sides, the thruster on
+    // the far side of the craft fires: a short puff and a soft sound. Seen
+    // and heard only; nothing in a run depends on them.
+    thruster: {
+      startAt: 0.3, // steering input beyond this share counts as steering
+      stopAt: 0.1, // and under this it has stopped
+      // A turn the other way within this long of the last one is a reversal,
+      // which fires a bigger puff.
+      reverseWithin: 0.3, // s
+      minGap: 0.1, // s between puffs
+      puffs: 6, // particles in a puff ...
+      reversePuffs: 10, // ... and in a reversal's
+      life: 0.3, // s
+      speed: 110, // u/s out to the side
+      drift: 200, // u/s a puff falls behind the craft
+      color: "#dff3f0",
+    },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
       catchHeight: 5, // u above the ramp top that still counts as on it
@@ -1833,6 +1850,10 @@ const TR = (() => {
         inv: 0,
         cool: 0,
         steer: 0, // the steering in effect, after the ramp
+        thrust: 0, // which way the side thrusters are pushing: -1, 0, 1
+        thrustWas: 0, // the way they last pushed
+        thrustIdle: 9, // s since they last pushed
+        puffWait: 0,
         bank: 0,
         bankV: 0,
         yaw: 0,
@@ -2062,6 +2083,36 @@ const TR = (() => {
         });
       }
       if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
+    }
+    // A side thruster fires. Steering to `side` (1 is right) is pushed by
+    // the thruster on the other side, so the puff leaves from there,
+    // outward along the surface the craft rides.
+    puff(side, reverse) {
+      const J = T.thruster,
+        p = this.p,
+        random = this.fxRandom,
+        surface = p.tube ? p.a - PI / 2 : 0,
+        c = Math.cos(surface),
+        s = Math.sin(surface),
+        out = -side;
+      for (let i = 0; i < (reverse ? J.reversePuffs : J.puffs); i++) {
+        const X = out * (this.halfWidth + 2),
+          Y = -3 - random() * 6,
+          vX = out * J.speed * (0.5 + random()),
+          vY = (random() - 0.5) * J.speed * 0.5;
+        this.fx.push({
+          z: p.z - 12 + random() * 24,
+          x: p.sx + X * c - Y * s,
+          y: p.sy + X * s + Y * c,
+          vx: vX * c - vY * s,
+          vy: vX * s + vY * c,
+          vz: p.v - J.drift * (0.5 + random()),
+          t: J.life * (0.6 + 0.4 * random()),
+          col: J.color,
+        });
+      }
+      if (this.fx.length > 240) this.fx.splice(0, this.fx.length - 240);
+      this.emit(reverse ? "thrustback" : "thrust");
     }
     damage(o, d, slow = T.damage.defaultSlow) {
       const p = this.p;
@@ -2493,6 +2544,28 @@ const TR = (() => {
           ? control
           : p.steer + clamp(control - p.steer, -slew, slew);
       const turn = p.steer;
+      // Side thrusters: a puff when steering starts or swaps sides.
+      const J = T.thruster,
+        size = Math.abs(control),
+        side =
+          size > J.startAt
+            ? Math.sign(control)
+            : size < J.stopAt
+              ? 0
+              : p.thrust;
+      p.puffWait -= dt;
+      if (side && side !== p.thrust && p.puffWait <= 0) {
+        this.puff(
+          side,
+          p.thrustWas === -side && p.thrustIdle < J.reverseWithin,
+        );
+        p.puffWait = J.minGap;
+      }
+      p.thrust = side;
+      if (side) {
+        p.thrustWas = side;
+        p.thrustIdle = 0;
+      } else p.thrustIdle += dt;
       const seg = t.segAt(p.z);
       let want = seg.type === "tube";
       if (want && !p.tube) {
@@ -3067,6 +3140,12 @@ const TR = (() => {
         case "total": // the total landing in the balance
           this.tone(196, 98, 0.4, 0.2, "sawtooth");
           this.tone(392, 392, 0.3, 0.09, "triangle");
+          break;
+        case "thrust": // a side thruster: a soft puff of air
+          this.noise(0.05, 0.015, 0.12, "bandpass", 1400);
+          break;
+        case "thrustback": // reversing a turn: a little more of it
+          this.noise(0.075, 0.015, 0.17, "bandpass", 1100);
           break;
         case "deny":
           this.tone(160, 120, 0.1);

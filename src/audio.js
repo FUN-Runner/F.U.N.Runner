@@ -185,6 +185,12 @@
           this.tone(196, 98, 0.4, 0.2, "sawtooth");
           this.tone(392, 392, 0.3, 0.09, "triangle");
           break;
+        case "thrust": // a side thruster: a soft puff of air
+          this.noise(0.05, 0.015, 0.12, "bandpass", 1400);
+          break;
+        case "thrustback": // reversing a turn: a little more of it
+          this.noise(0.075, 0.015, 0.17, "bandpass", 1100);
+          break;
         case "deny":
           this.tone(160, 120, 0.1);
           break;

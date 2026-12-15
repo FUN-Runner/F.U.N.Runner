@@ -2500,6 +2500,123 @@ for (let i = 0; i < TR.courses.length + 3; i++) {
     );
   }
 }
+// ---- Playtest pass 1: side thrusters ----
+{
+  const J = TR.TUNING.thruster;
+  const seconds = (n) => Math.round(n / TR.STEP);
+  const count = (g, type) => g.events.filter((e) => e.type === type).length;
+  const puffs = (g) => g.fx.filter((f) => f.col === J.color);
+  const onRoad = () => {
+    const g = clearCourse(0);
+    g.hold = (control, analog = false) => {
+      Object.assign(g.p, { z: 600, v: g.stat.speed, tube: false });
+      g.time = 99;
+      g.update(TR.STEP, control, false, analog);
+    };
+    g.hold(0);
+    return g;
+  };
+  // Steering starts: one soft puff, from the far side, blown outward.
+  const g = onRoad();
+  check(
+    count(g, "thrust") === 0 && puffs(g).length === 0,
+    "no thruster fires while the craft is not steered",
+  );
+  g.hold(1);
+  check(
+    count(g, "thrust") === 1 && puffs(g).length === J.puffs,
+    "steering starts: one thruster puff and its sound",
+  );
+  check(
+    puffs(g).every((f) => f.x < g.p.sx - g.halfWidth && f.vx < 0),
+    "steering right fires the left thruster, outward",
+  );
+  check(
+    puffs(g).every((f) => f.vz < g.p.v && f.vz > 0),
+    "the puff falls behind the craft",
+  );
+  for (let i = 0; i < seconds(1); i++) g.hold(1);
+  check(
+    count(g, "thrust") === 1 && count(g, "thrustback") === 0,
+    "holding the turn fires nothing more",
+  );
+  check(puffs(g).length === 0, "the puff is gone within a second");
+  // Reversing: a bigger puff from the other side, with its own sound.
+  g.hold(-1);
+  check(
+    count(g, "thrustback") === 1 &&
+      puffs(g).length === J.reversePuffs &&
+      J.reversePuffs > J.puffs,
+    "reversing the turn fires a bigger puff",
+  );
+  check(
+    puffs(g).every((f) => f.x > g.p.sx + g.halfWidth && f.vx > 0),
+    "from the right thruster, outward",
+  );
+  // Letting go and, after a pause, steering again is a start, not a reversal.
+  for (let i = 0; i < seconds(J.reverseWithin + 0.2); i++) g.hold(0);
+  g.hold(1);
+  check(
+    count(g, "thrust") === 2 && count(g, "thrustback") === 1,
+    "steering again after a pause is a start, not a reversal",
+  );
+  // A quick swap through the centre still counts as a reversal.
+  for (let i = 0; i < seconds(0.5); i++) g.hold(1);
+  for (let i = 0; i < seconds(0.05); i++) g.hold(0);
+  g.hold(-1);
+  check(
+    count(g, "thrustback") === 2,
+    "a swap of sides through the centre is a reversal",
+  );
+  // A stick: it fires once the stick is clearly over, not for a nudge.
+  const stick = onRoad();
+  stick.hold(J.startAt - 0.05, true);
+  check(count(stick, "thrust") === 0, "a nudge of the stick fires nothing");
+  stick.hold(J.startAt + 0.05, true);
+  check(count(stick, "thrust") === 1, "a stick pushed over fires a thruster");
+  // Hammering left and right cannot flood the game with puffs.
+  const hammer = onRoad();
+  for (let i = 0; i < seconds(1); i++) hammer.hold(i % 2 ? 1 : -1);
+  check(
+    count(hammer, "thrust") + count(hammer, "thrustback") <= 1 / J.minGap + 1,
+    "puffs are at least minGap apart",
+  );
+  // In a tunnel the puff leaves along the wall the craft is on.
+  const tube = straightTube();
+  for (let i = 0; i < seconds(2); i++) tube.hold(-1); // up the left wall
+  for (let i = 0; i < seconds(1); i++) {
+    tube.p.w = 0;
+    tube.hold(0);
+    tube.p.a = Math.PI / 2 + 1.2;
+  }
+  tube.p.w = 0;
+  tube.hold(1);
+  const radial = [Math.cos(tube.p.a), Math.sin(tube.p.a)];
+  check(
+    puffs(tube).length === J.puffs &&
+      puffs(tube).every((f) => {
+        const dx = f.x - tube.p.sx,
+          dy = f.y - tube.p.sy,
+          along = Math.abs(dx * radial[0] + dy * radial[1]);
+        return Math.hypot(dx, dy) > tube.halfWidth && along < 12;
+      }),
+    "on a tunnel wall the puff leaves from the craft's side, along the wall",
+  );
+  // Seen and heard only: the same inputs fly the same run without them.
+  const fly = () => {
+    const d = clearCourse(1);
+    for (let i = 0; i < 120 * 8; i++)
+      d.update(TR.STEP, Math.sign(Math.sin(i / 37)), true);
+    const { z, x, a, w, v, vx, armor } = d.p;
+    return JSON.stringify([z, x, a, w, v, vx, armor, d.score, d.stars]);
+  };
+  const withPuffs = fly(),
+    startAt = J.startAt;
+  J.startAt = 2; // no input reaches it: the thrusters never fire
+  const without = fly();
+  J.startAt = startAt;
+  check(withPuffs === without, "thruster puffs change nothing in a run");
+}
 // ---- Playtest pass 1: the hidden tuning panel ----
 {
   const at = (path) => path.split(".").reduce((o, k) => o[k], TR.TUNING);
