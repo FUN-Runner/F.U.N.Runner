@@ -41,7 +41,7 @@ Run `node build.mjs` to regenerate standalone `index.html` from the modules and 
 ## Stakes (Phase 2)
 - Hitting an armoured obstacle drops the craft to 30% of cruise speed, with about 5 s to climb back. Other hits only dip the speed.
 - A boost is 1.4 times cruise for about 4.5 s (ramp, hold, decay). A pad taken during a boost restarts the hold, and chained pads score 200, 400, 600 and up.
-- No checkpoints. Each time limit is the scripted player's time plus a graded slack (35% on course 1 down to 10% on course 6; 15% down to 10% over the first endless sectors, set in `TUNING.limits`), for each vehicle, stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
+- No checkpoints. Each time limit is the scripted player's time in that vehicle plus spare seconds that are the same for every vehicle: a graded share of its time in the Vector (35% on course 1 down to 10% on course 6; 15% down to 10% over the first endless sectors, set in `TUNING.limits`), stored in `src/tracks.js` by `node tools/limits.mjs --write` (rerun it after changing courses, handling or boosts; a test fails if the table is stale).
 - Running out of time offers the same course again for 15 s before the game-over menu.
 - A gate hit is a medium crash: 50% of cruise speed, about 2.5 s to recover.
 - Never steering does not pay: on courses 2 to 6 a craft that never steers usually runs out of time, never earns gold, and has under 10% of the limit left when it does finish. The test run prints its results beside the scripted player's.

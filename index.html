@@ -409,9 +409,11 @@ const TR = (() => {
       slide: 0.9, // the shop panel slides in
       shopLock: 0.4, // the shop ignores input this long after it opens
     },
-    // Time limits are the scripted player's finishing time plus this much
-    // slack: generous on the first course, tight on the last. Endless
-    // sectors start at `first` and lose `step` a sector down to `floor`.
+    // Time limits are the scripted player's finishing time in each vehicle
+    // plus spare seconds: this share of the Vector's scripted time, the
+    // same seconds for every vehicle. Generous on the first course, tight
+    // on the last. Endless sectors start at `first` and lose `step` a
+    // sector down to `floor`.
     // tools/limits.mjs turns these into the table stored in tracks.js.
     limits: {
       campaignSlack: [0.35, 0.28, 0.22, 0.17, 0.13, 0.1],
@@ -977,25 +979,27 @@ const TR = (() => {
       ? Math.max(E.floor, E.first - E.step * index)
       : L.campaignSlack[index];
   };
-  // The limit for a scripted finishing time, in whole seconds.
-  TR.limitFrom = (seconds, index, endless) =>
-    Math.ceil(seconds * (1 + TR.slackFor(index, endless)) - 1e-9);
-  // Time limits in seconds: the scripted player's finishing time plus the
-  // slack above, for each vehicle (a slower craft gets a longer clock). One row per
-  // vehicle, in SHIPS order.
+  // The limit for a vehicle, in whole seconds: its own scripted finishing
+  // time plus the slack share of the Vector's scripted time. Every vehicle
+  // so gets the same number of spare seconds on a track.
+  TR.limitFrom = (seconds, index, endless, vectorSeconds = seconds) =>
+    Math.ceil(seconds + vectorSeconds * TR.slackFor(index, endless) - 1e-9);
+  // Time limits in seconds: each vehicle's own scripted finishing time plus
+  // the same spare seconds for all (the slack share of the Vector's time).
+  // One row per vehicle, in SHIPS order.
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
       [58, 66, 68, 67, 64, 65],
-      [45, 51, 52, 53, 53, 51],
-      [70, 78, 80, 79, 78, 79],
+      [49, 54, 55, 55, 54, 53],
+      [67, 75, 78, 77, 76, 78],
     ],
     endless: [
       [57, 63, 52, 52, 57, 57, 58, 57, 56, 56, 53, 54],
-      [45, 50, 42, 42, 46, 46, 47, 46, 46, 45, 43, 43],
-      [69, 75, 63, 62, 69, 69, 70, 69, 68, 68, 64, 64],
+      [47, 51, 43, 43, 47, 47, 48, 47, 47, 46, 44, 44],
+      [68, 73, 62, 61, 68, 68, 69, 68, 67, 67, 63, 63],
     ],
-    pace: [0.706, 0.571, 0.853],
+    pace: [0.706, 0.583, 0.84],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,

@@ -408,9 +408,11 @@ const TR = (() => {
       slide: 0.9, // the shop panel slides in
       shopLock: 0.4, // the shop ignores input this long after it opens
     },
-    // Time limits are the scripted player's finishing time plus this much
-    // slack: generous on the first course, tight on the last. Endless
-    // sectors start at `first` and lose `step` a sector down to `floor`.
+    // Time limits are the scripted player's finishing time in each vehicle
+    // plus spare seconds: this share of the Vector's scripted time, the
+    // same seconds for every vehicle. Generous on the first course, tight
+    // on the last. Endless sectors start at `first` and lose `step` a
+    // sector down to `floor`.
     // tools/limits.mjs turns these into the table stored in tracks.js.
     limits: {
       campaignSlack: [0.35, 0.28, 0.22, 0.17, 0.13, 0.1],

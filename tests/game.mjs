@@ -2033,9 +2033,10 @@ for (const [ship, up, label] of [
 }
 // Scripted players, against the clock.
 // - lineBot (steers for stars, avoids obstacles) finishes every course and
-//   endless sector in every vehicle. Limits are its own time plus that
-//   track's slack, so the time it has left, as a share of the time it used,
-//   is within 3 points of the slack. In every vehicle it is never hit and
+//   endless sector in every vehicle. Limits are its own time in that
+//   vehicle plus the same spare seconds for all: the track's slack share of
+//   its time in the Vector. So the time it has left is within 3 points (of
+//   the Vector's time) of that spare. In every vehicle it is never hit and
 //   meets the star target.
 // - noInputBot (never steers) is hit at least 3 times from course 2 on. On
 //   campaign courses 2 to 6, in every vehicle, it never earns gold and has
@@ -2055,21 +2056,25 @@ for (const [ship, up, label] of [
       label: "E" + (i + 1),
     })),
   ];
+  // lineBot's untimed run in the Vector sets the spare seconds on each track.
+  for (const run of runs)
+    run.vector = runBot(TR, run.course, lineBot, 0, run.endless, false).seconds;
   TR.SHIPS.forEach((vehicle, ship) => {
     for (const run of runs) {
       const name = `the ${vehicle.name} on ${run.label}`;
       // lineBot
       const r = runBot(TR, run.course, lineBot, ship, run.endless);
       const slack = TR.slackFor(run.course, !!run.endless);
-      const left = r.timeLeft / (r.limit - r.timeLeft);
+      const spare = run.vector * slack;
       check(r.finished, `lineBot finishes in ${name}`);
       check(
-        Math.abs(left - slack) <= 0.03,
-        `lineBot's time left is within 3 points of the ${Math.round(slack * 100)}% slack in ${name} (${(left * 100).toFixed(1)}%)`,
+        Math.abs(r.timeLeft - spare) <= 0.03 * run.vector,
+        `lineBot's time left is within 3 points of the ${spare.toFixed(1)} s spare in ${name} (${r.timeLeft.toFixed(1)} s)`,
       );
       const untimed = runBot(TR, run.course, lineBot, ship, run.endless, false);
       check(
-        TR.limitFrom(untimed.seconds, run.course, !!run.endless) === r.limit,
+        TR.limitFrom(untimed.seconds, run.course, !!run.endless, run.vector) ===
+          r.limit,
         `the stored limit for ${name} is current (run node tools/limits.mjs --write)`,
       );
       {

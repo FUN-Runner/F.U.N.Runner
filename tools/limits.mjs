@@ -1,5 +1,6 @@
-// Time limits: the scripted player's finishing time plus the slack set in
-// TUNING.limits, for every campaign course and the first endless sectors.
+// Time limits: each vehicle's scripted finishing time plus spare seconds,
+// the slack share (TUNING.limits) of the Vector's scripted time, for every
+// campaign course and the first endless sectors.
 //   node tools/limits.mjs            print the table
 //   node tools/limits.mjs --write    also store it in src/tracks.js
 // Rerun with --write after any change to the courses, the handling, the
@@ -40,19 +41,24 @@ const table = TR.SHIPS.map((_, ship) =>
       length: r.length,
       seconds: r.seconds,
       slack: TR.slackFor(track.i, track.endless),
-      limit: TR.limitFrom(r.seconds, track.i, track.endless),
       stored: r.limit,
     };
   }),
 );
+// Spare seconds come from the Vector's time (row 0) for every vehicle.
+for (const row of table)
+  row.forEach((r, k) => {
+    r.limit = TR.limitFrom(r.seconds, r.i, r.endless, table[0][k].seconds);
+  });
 console.log(
-  "track   slack   length" +
+  "track   slack   spare   length" +
     TR.SHIPS.map((s) => pad(s.name + " time", 14) + pad("limit", 7)).join(""),
 );
 tracks.forEach((track, k) =>
   console.log(
     pad(track.label, 5) +
       pad(Math.round(table[0][k].slack * 100) + "%", 8) +
+      pad((table[0][k].seconds * table[0][k].slack).toFixed(1) + " s", 8) +
       pad(Math.round(table[0][k].length), 9) +
       table
         .map(
