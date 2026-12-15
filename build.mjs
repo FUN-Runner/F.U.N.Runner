@@ -1,5 +1,14 @@
 import fs from "node:fs";
-const src = ["core", "tracks", "game", "audio", "vehicle", "render", "main"];
+const src = [
+  "core",
+  "tracks",
+  "game",
+  "audio",
+  "vehicle",
+  "render",
+  "panel",
+  "main",
+];
 const template = fs.readFileSync(
   new URL("./index.template.html", import.meta.url),
   "utf8",

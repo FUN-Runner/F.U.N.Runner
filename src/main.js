@@ -4,7 +4,9 @@
     renderer = new TR.Renderer(cv),
     audio = new TR.Audio(),
     held = new Set(),
-    steer = new TR.Steer();
+    steer = new TR.Steer(),
+    // Hidden: only the backtick key ever shows it.
+    panel = new TR.TuningPanel(document, navigator);
   let pointer = 320,
     activePointer = false;
   const keyControl = () =>
@@ -38,6 +40,10 @@
     held.add(k);
     audio.init();
     if (e.repeat) return;
+    if (k === "Backquote") {
+      panel.toggle();
+      return;
+    }
     if (k === "KeyM") {
       game.toggle("sound");
       return;
@@ -213,6 +219,7 @@
     renderer,
     pad,
     steer,
+    panel,
     step(n, control = 0, fire = false) {
       for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire);
       renderer.render(game);

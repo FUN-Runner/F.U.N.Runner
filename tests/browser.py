@@ -70,6 +70,39 @@ def main():
         page.wait_for_timeout(150)
         shot("menu")
 
+        # The tuning panel is hidden until the backtick key asks for it.
+        # A slider changes its value at once, RESET puts it back, COPY
+        # VALUES hands over JSON, and the key hides the panel again.
+        assert page.locator("#tuning-panel").count() == 0
+        page.keyboard.press("Backquote")
+        assert page.locator("#tuning-panel").is_visible()
+        shot("tuning")
+        result = page.evaluate(
+            """() => {
+              const out = { copied: null };
+              Object.defineProperty(navigator, "clipboard", { configurable: true,
+                value: { writeText: (t) => { out.copied = t; return Promise.resolve(); } } });
+              const slider = document.querySelector("#tuning-panel input[type=range]");
+              const path = slider.dataset.path.split(".");
+              const read = () => path.reduce((o, k) => o[k], TR.TUNING);
+              out.before = read();
+              slider.value = slider.max;
+              slider.dispatchEvent(new Event("input"));
+              out.moved = read();
+              out.max = Number(slider.max);
+              document.querySelector("#tuning-copy").click();
+              document.querySelector("#tuning-reset").click();
+              out.after = read();
+              return out;
+            }"""
+        )
+        assert result["moved"] == result["max"] != result["before"], result
+        assert result["after"] == result["before"], result
+        assert '"' in result["copied"] and "{" in result["copied"], result
+        page.keyboard.press("Backquote")
+        assert not page.locator("#tuning-panel").is_visible()
+        assert mode() == "menu"
+
         # Menu -> vehicle select.
         page.keyboard.press("ArrowDown")
         page.keyboard.press("ArrowDown")

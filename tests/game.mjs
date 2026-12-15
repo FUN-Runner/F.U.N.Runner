@@ -21,7 +21,7 @@ const context = vm.createContext({
     setItem: (k, v) => (stored[k] = String(v)),
   },
 });
-for (const n of ["core", "tracks", "game", "vehicle", "render"])
+for (const n of ["core", "tracks", "game", "vehicle", "render", "panel"])
   vm.runInContext(fs.readFileSync(`src/${n}.js`, "utf8"), context);
 const TR = vm.runInContext("TR", context);
 let count = 0;
@@ -207,6 +207,7 @@ for (let i = 0; i < 6; i++) {
     "audio",
     "vehicle",
     "render",
+    "panel",
     "main",
   ]
     .map((n) => fs.readFileSync(`src/${n}.js`, "utf8"))
@@ -2186,6 +2187,110 @@ for (let i = 0; i < TR.courses.length + 3; i++) {
   check(
     share >= 0.25 && share <= 0.7,
     `track ${i + 1}: about half the tunnel hazards are on the natural line`,
+  );
+}
+// ---- Playtest pass 1: the hidden tuning panel ----
+{
+  const at = (path) => path.split(".").reduce((o, k) => o[k], TR.TUNING);
+  check(TR.tuningRows.length > 0, "the tuning panel has sliders");
+  for (const r of TR.tuningRows) {
+    const v = at(r.path);
+    check(
+      typeof v === "number" && v >= r.min && v <= r.max,
+      `tuning panel: ${r.path} is a number inside its slider's range`,
+    );
+    check(
+      Math.abs(v / r.step - Math.round(v / r.step)) < 1e-6,
+      `tuning panel: ${r.path} sits on its slider's step`,
+    );
+  }
+  check(
+    new Set(TR.tuningRows.map((r) => r.path)).size === TR.tuningRows.length,
+    "tuning panel: no value has two sliders",
+  );
+  // A fake page, enough to build the panel on: every slider changes its
+  // value at once, RESET puts every value back, COPY VALUES hands the
+  // clipboard the values as JSON, and nothing is stored.
+  const made = [];
+  const element = (tag) => {
+    const el = {
+      tag,
+      style: {},
+      dataset: {},
+      children: [],
+      handlers: {},
+      append: (...c) => el.children.push(...c),
+      appendChild: (c) => el.children.push(c),
+      addEventListener: (type, f) => (el.handlers[type] = f),
+      blur() {},
+      focus() {},
+      select() {},
+    };
+    made.push(el);
+    return el;
+  };
+  const doc = { createElement: element, body: element("body") };
+  let copied = null;
+  const nav = {
+    clipboard: {
+      writeText: (text) => ((copied = text), { then: (ok) => ok() }),
+    },
+  };
+  const panel = new TR.TuningPanel(doc, nav);
+  check(
+    doc.body.children.length === 0 && !panel.shown,
+    "the tuning panel is not on the page until it is asked for",
+  );
+  const storedBefore = JSON.stringify(stored);
+  panel.toggle();
+  check(
+    panel.shown && doc.body.children.length === 1,
+    "the tuning panel opens",
+  );
+  const sliders = made.filter((e) => e.tag === "input");
+  check(
+    sliders.length === TR.tuningRows.length,
+    "the tuning panel has one slider for each value",
+  );
+  const before = JSON.stringify(TR.tuningValues());
+  for (const [i, r] of TR.tuningRows.entries()) {
+    const other = at(r.path) === r.max ? r.min : r.max;
+    sliders[i].value = String(other);
+    sliders[i].handlers.input();
+    check(
+      at(r.path) === other,
+      `tuning panel: moving the ${r.path} slider changes the value at once`,
+    );
+  }
+  made.find((e) => e.id === "tuning-copy").handlers.click();
+  check(
+    copied !== null &&
+      JSON.stringify(JSON.parse(copied)) ===
+        JSON.stringify(TR.tuningValues()) &&
+      copied !== before,
+    "tuning panel: COPY VALUES puts the current values on the clipboard as JSON",
+  );
+  check(
+    TR.tuningRows.every(
+      (r) =>
+        r.path.split(".").reduce((o, k) => o[k], JSON.parse(copied)) ===
+        at(r.path),
+    ),
+    "tuning panel: the copied JSON is laid out as TUNING is",
+  );
+  made.find((e) => e.id === "tuning-reset").handlers.click();
+  check(
+    JSON.stringify(TR.tuningValues()) === before,
+    "tuning panel: RESET puts every value back",
+  );
+  check(
+    JSON.stringify(stored) === storedBefore,
+    "tuning panel: nothing is saved",
+  );
+  panel.toggle();
+  check(
+    !panel.shown && panel.el.style.display === "none",
+    "the tuning panel hides again",
   );
 }
 console.log(`${count} checks passed`);
