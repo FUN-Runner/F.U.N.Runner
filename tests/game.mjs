@@ -1751,6 +1751,12 @@ for (const [ship, up, label] of [
     );
   }
 }
+// Each craft carries a difficulty tag for the garage.
+check(
+  TR.SHIPS.map((s) => `${s.name} ${s.level}`).join() ===
+    "VECTOR STANDARD,VIPER EXPERT,BULWARK FORGIVING",
+  "garage difficulty tags: Bulwark forgiving, Vector standard, Viper expert",
+);
 // 13. sloppyBot, the report-only player with human limits. These check the
 // bot's own workings; nothing is asked of how well it does.
 {

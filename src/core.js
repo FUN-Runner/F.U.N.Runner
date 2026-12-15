@@ -23,6 +23,7 @@ const TR = (() => {
     {
       name: "VECTOR",
       role: "BALANCED STREET TRANSPORT",
+      level: "STANDARD", // how demanding it is to fly; shown in the garage
       color: "#df3830",
       trim: "#e4cbb0",
       speed: 1200,
@@ -36,6 +37,7 @@ const TR = (() => {
     {
       name: "VIPER",
       role: "LIGHT AERODYNAMIC RACER",
+      level: "EXPERT",
       color: "#e9bd28",
       trim: "#5f9daa",
       speed: 1460,
@@ -49,6 +51,7 @@ const TR = (() => {
     {
       name: "BULWARK",
       role: "ARMORED WEAPONS TRANSPORT",
+      level: "FORGIVING",
       color: "#6aab76",
       trim: "#e7ac55",
       speed: 1040,

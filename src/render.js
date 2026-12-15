@@ -1,5 +1,11 @@
 (() => {
   const { W, H, PI, TAU, R, RS, clamp, lerp, SHIPS, UPGRADES } = TR;
+  // Garage tags for a craft's difficulty: background and text colours.
+  const LEVEL_TAGS = {
+    FORGIVING: { back: "#2f6a55", ink: "#dff5e6" },
+    STANDARD: { back: "#7a5f24", ink: "#fff1ce" },
+    EXPERT: { back: "#8a2f2a", ink: "#ffe3d6" },
+  };
   const CAM = TR.TUNING.camera,
     FEEL = TR.TUNING.speedFeel;
   const glyphs = {
@@ -212,6 +218,18 @@
       this.shipArt(s, 155, 212, 2.25, Math.sin(game.clock) * 0.12);
       this.text(s.name, 155, 329, "#fff1ce", 3, "center");
       this.text(s.role, 155, 357, "#9fb8bf", 1, "center");
+      // How demanding the craft is to fly, as a tag under its role.
+      const tag = LEVEL_TAGS[s.level];
+      if (tag) {
+        const label = "PILOT RATING: " + s.level,
+          w = label.length * 6 + 17,
+          x = 155 - w / 2;
+        this.poly(
+          [x, 371, x + w - 5, 371, x + w, 376, x + w, 386, x + 5, 386, x, 381],
+          tag.back,
+        );
+        this.text(label, 155, 375, tag.ink, 1, "center");
+      }
       this.btn("<", 20, 207, 42, 32, false, () => game.cycle(-1));
       this.btn(">", 246, 207, 42, 32, false, () => game.cycle(1));
       const stats = [
