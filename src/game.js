@@ -31,7 +31,6 @@
       this.high = TR.safeRead("tr2-high", 0);
       this.best = TR.safeRead("tr2-best", 0);
       this.sound = TR.safeRead("tr2-sound", true);
-      this.voice = TR.safeRead("tr2-voice", true);
       this.mouse = TR.safeRead("tr2-mouse", false);
       // Reduced motion: no zoom changes, no shake, no speed lines.
       this.calm = TR.safeRead("tr2-calm", false);
@@ -271,8 +270,8 @@
         if (i === 5) this.next();
         else this.buy(i);
       } else if (this.mode === "options") {
-        if (i < 4) this.toggle(["sound", "voice", "mouse", "calm"][i]);
-        else if (i === 4) this.adjust(1, true);
+        if (i < 3) this.toggle(["sound", "mouse", "calm"][i]);
+        else if (i === 3) this.adjust(1, true);
         else this.back();
       } else if (this.mode === "paused") {
         if (i === 0) this.resume();
@@ -305,7 +304,7 @@
     // Left and right on the options screen change the stick deadzone by one
     // step and stop at the ends; pressing the item steps up and wraps round.
     adjust(d, wrap = false) {
-      if (this.mode !== "options" || (!wrap && this.selection !== 4)) return;
+      if (this.mode !== "options" || (!wrap && this.selection !== 3)) return;
       const I = T.input;
       let steps = Math.round((this.deadzone - I.deadzoneMin) / I.deadzoneStep);
       const last = Math.round((I.deadzoneMax - I.deadzoneMin) / I.deadzoneStep);
@@ -339,7 +338,7 @@
     move(d) {
       const n = {
         menu: 4,
-        options: 6,
+        options: 5,
         service: 6,
         paused: 3,
         retry: 1,

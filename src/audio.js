@@ -3,7 +3,6 @@
     constructor() {
       this.ctx = null;
       this.enabled = true;
-      this.voice = true;
       this.lastStar = 0;
       this.musicTick = -1;
       this.musicStep = 0;
@@ -94,20 +93,6 @@
       src.start(t);
       src.stop(t + attack + decay + 0.02);
     }
-    speak(text) {
-      if (!this.enabled || !this.voice || !text || !window.speechSynthesis)
-        return;
-      try {
-        const u = new SpeechSynthesisUtterance(
-          text.replace(/\+\d+ SEC/, "").replace(/!/g, ""),
-        );
-        u.rate = 1.13;
-        u.pitch = 0.65;
-        u.volume = 0.58;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-      } catch {}
-    }
     event(e, g) {
       switch (e.type) {
         case "laser":
@@ -125,7 +110,7 @@
         case "boost":
           // Reference: a flat buzz of about 0.2 s, then a bright rush of
           // noise that peaks about 0.3 s after the pad, is 20 dB down 0.6 s
-          // later and gone in about 1.2 s. No voice.
+          // later and gone in about 1.2 s.
           this.tone(620, 600, 0.2, 0.1, "sawtooth");
           this.noise(0.3, 0.1, 1.0, "highpass", 1800, 0.2);
           break;
@@ -150,7 +135,6 @@
           break;
         case "go":
           this.tone(820, 820, 0.25);
-          this.speak("Go");
           break;
         case "jump":
           this.tone(180, 580, 0.2, 0.12, "triangle");
@@ -168,19 +152,17 @@
               "triangle",
               i * 0.12,
             );
-          this.speak("Course complete");
           break;
         case "fail":
           this.tone(350, 45, 0.8, 0.15, "sawtooth");
-          this.speak("Time expired");
           break;
         case "checkpoint":
         case "pickup":
-          // No voice when collecting things.
           this.tone(530, 1060, 0.14, 0.13, "triangle");
           break;
-        case "warning":
-          this.speak(e.text);
+        case "warning": // hull breach: two low beeps
+          this.tone(240, 200, 0.14, 0.12, "square");
+          this.tone(240, 200, 0.14, 0.12, "square", 0.2);
           break;
         case "install":
           this.tone(130, 240, 0.38, 0.1, "sawtooth");
@@ -212,7 +194,6 @@
     }
     update(g) {
       this.enabled = g.sound;
-      this.voice = g.voice;
       if (this.master) {
         this.master.gain.setTargetAtTime(
           g.sound ? 0.2 : 0,

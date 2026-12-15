@@ -661,12 +661,12 @@ for (const [ship, up, label] of [
   const g = new TR.Game();
   check(g.calm === false, "reduced motion is off by default");
   g.mode = "options";
-  g.action(3);
+  g.action(2);
   check(
     g.calm === true && new TR.Game().calm === true,
     "reduced motion is saved when switched on",
   );
-  g.action(3);
+  g.action(2);
   check(new TR.Game().calm === false, "and when switched off");
 }
 // ---- Speed feel: zoom, readability, reduced motion ----
@@ -1270,7 +1270,7 @@ for (const [ship, up, label] of [
   const g = new TR.Game();
   check(g.deadzone === I.deadzone, "the deadzone starts at the default");
   g.mode = "options";
-  g.selection = 4;
+  g.selection = 3;
   g.adjust(1);
   check(
     Math.abs(g.deadzone - (I.deadzone + I.deadzoneStep)) < 1e-9 &&
@@ -1279,7 +1279,7 @@ for (const [ship, up, label] of [
   );
   for (let i = 0; i < 40; i++) g.adjust(1);
   check(g.deadzone === I.deadzoneMax, `it stops at ${I.deadzoneMax}`);
-  g.action(4);
+  g.action(3);
   check(g.deadzone === I.deadzoneMin, "pressing the item wraps round");
   g.adjust(-1);
   check(g.deadzone === I.deadzoneMin, `it stops at ${I.deadzoneMin}`);
@@ -1299,11 +1299,18 @@ for (const [ship, up, label] of [
     );
   }
   delete stored["tr2-deadzone"];
-  // The options screen has six items, all inside its panel.
+  // The options screen has five items, all inside its panel.
   const o = new TR.Game();
   o.mode = "options";
   o.move(-1);
-  check(o.selection === 5, "the options screen has six items");
+  check(o.selection === 4, "the options screen has five items");
+  // There is no speech anywhere in the game.
+  check(
+    !/speechSynthesis|SpeechSynthesisUtterance|\bspeak\(/.test(
+      fs.readFileSync("index.html", "utf8"),
+    ) && !("voice" in o),
+    "the game has no speech and no announcer setting",
+  );
   const any = new Proxy(function () {}, {
     get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : any),
     apply: () => any,
@@ -1313,10 +1320,10 @@ for (const [ship, up, label] of [
   renderer.render(o);
   const buttons = renderer.buttons;
   check(
-    buttons.length === 6 &&
+    buttons.length === 5 &&
       buttons.every((b, i) => b.y >= 140 && b.y + b.h <= 334) &&
       buttons.every((b, i) => !i || b.y >= buttons[i - 1].y + buttons[i - 1].h),
-    "its six buttons fit the panel without touching",
+    "its five buttons fit the panel without touching",
   );
 }
 // 7. The clock shows tenths of a second.

@@ -1682,7 +1682,6 @@ const TR = (() => {
       this.high = TR.safeRead("tr2-high", 0);
       this.best = TR.safeRead("tr2-best", 0);
       this.sound = TR.safeRead("tr2-sound", true);
-      this.voice = TR.safeRead("tr2-voice", true);
       this.mouse = TR.safeRead("tr2-mouse", false);
       // Reduced motion: no zoom changes, no shake, no speed lines.
       this.calm = TR.safeRead("tr2-calm", false);
@@ -1922,8 +1921,8 @@ const TR = (() => {
         if (i === 5) this.next();
         else this.buy(i);
       } else if (this.mode === "options") {
-        if (i < 4) this.toggle(["sound", "voice", "mouse", "calm"][i]);
-        else if (i === 4) this.adjust(1, true);
+        if (i < 3) this.toggle(["sound", "mouse", "calm"][i]);
+        else if (i === 3) this.adjust(1, true);
         else this.back();
       } else if (this.mode === "paused") {
         if (i === 0) this.resume();
@@ -1956,7 +1955,7 @@ const TR = (() => {
     // Left and right on the options screen change the stick deadzone by one
     // step and stop at the ends; pressing the item steps up and wraps round.
     adjust(d, wrap = false) {
-      if (this.mode !== "options" || (!wrap && this.selection !== 4)) return;
+      if (this.mode !== "options" || (!wrap && this.selection !== 3)) return;
       const I = T.input;
       let steps = Math.round((this.deadzone - I.deadzoneMin) / I.deadzoneStep);
       const last = Math.round((I.deadzoneMax - I.deadzoneMin) / I.deadzoneStep);
@@ -1990,7 +1989,7 @@ const TR = (() => {
     move(d) {
       const n = {
         menu: 4,
-        options: 6,
+        options: 5,
         service: 6,
         paused: 3,
         retry: 1,
@@ -2813,7 +2812,6 @@ const TR = (() => {
     constructor() {
       this.ctx = null;
       this.enabled = true;
-      this.voice = true;
       this.lastStar = 0;
       this.musicTick = -1;
       this.musicStep = 0;
@@ -2904,20 +2902,6 @@ const TR = (() => {
       src.start(t);
       src.stop(t + attack + decay + 0.02);
     }
-    speak(text) {
-      if (!this.enabled || !this.voice || !text || !window.speechSynthesis)
-        return;
-      try {
-        const u = new SpeechSynthesisUtterance(
-          text.replace(/\+\d+ SEC/, "").replace(/!/g, ""),
-        );
-        u.rate = 1.13;
-        u.pitch = 0.65;
-        u.volume = 0.58;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-      } catch {}
-    }
     event(e, g) {
       switch (e.type) {
         case "laser":
@@ -2935,7 +2919,7 @@ const TR = (() => {
         case "boost":
           // Reference: a flat buzz of about 0.2 s, then a bright rush of
           // noise that peaks about 0.3 s after the pad, is 20 dB down 0.6 s
-          // later and gone in about 1.2 s. No voice.
+          // later and gone in about 1.2 s.
           this.tone(620, 600, 0.2, 0.1, "sawtooth");
           this.noise(0.3, 0.1, 1.0, "highpass", 1800, 0.2);
           break;
@@ -2960,7 +2944,6 @@ const TR = (() => {
           break;
         case "go":
           this.tone(820, 820, 0.25);
-          this.speak("Go");
           break;
         case "jump":
           this.tone(180, 580, 0.2, 0.12, "triangle");
@@ -2978,19 +2961,17 @@ const TR = (() => {
               "triangle",
               i * 0.12,
             );
-          this.speak("Course complete");
           break;
         case "fail":
           this.tone(350, 45, 0.8, 0.15, "sawtooth");
-          this.speak("Time expired");
           break;
         case "checkpoint":
         case "pickup":
-          // No voice when collecting things.
           this.tone(530, 1060, 0.14, 0.13, "triangle");
           break;
-        case "warning":
-          this.speak(e.text);
+        case "warning": // hull breach: two low beeps
+          this.tone(240, 200, 0.14, 0.12, "square");
+          this.tone(240, 200, 0.14, 0.12, "square", 0.2);
           break;
         case "install":
           this.tone(130, 240, 0.38, 0.1, "sawtooth");
@@ -3022,7 +3003,6 @@ const TR = (() => {
     }
     update(g) {
       this.enabled = g.sound;
-      this.voice = g.voice;
       if (this.master) {
         this.master.gain.setTargetAtTime(
           g.sound ? 0.2 : 0,
@@ -4837,10 +4817,6 @@ const TR = (() => {
             action: () => game.toggle("sound"),
           },
           {
-            label: "ANNOUNCER " + (game.voice ? "ON" : "OFF"),
-            action: () => game.toggle("voice"),
-          },
-          {
             label: "MOUSE STEER " + (game.mouse ? "ON" : "OFF"),
             action: () => game.toggle("mouse"),
           },
@@ -4850,7 +4826,7 @@ const TR = (() => {
           },
           {
             label: "STICK DEADZONE < " + game.deadzone.toFixed(2) + " >",
-            action: () => game.action(4),
+            action: () => game.action(3),
           },
           { label: "BACK", action: () => game.back() },
         ]);

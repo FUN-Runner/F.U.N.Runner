@@ -1439,10 +1439,6 @@
             action: () => game.toggle("sound"),
           },
           {
-            label: "ANNOUNCER " + (game.voice ? "ON" : "OFF"),
-            action: () => game.toggle("voice"),
-          },
-          {
             label: "MOUSE STEER " + (game.mouse ? "ON" : "OFF"),
             action: () => game.toggle("mouse"),
           },
@@ -1452,7 +1448,7 @@
           },
           {
             label: "STICK DEADZONE < " + game.deadzone.toFixed(2) + " >",
-            action: () => game.action(4),
+            action: () => game.action(3),
           },
           { label: "BACK", action: () => game.back() },
         ]);
