@@ -23,8 +23,9 @@ const HAZARDS = ["block", "armored", "drone", "gate"];
 const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
 const SHOT_ROOM = 45; // u kept from the line of a flyer's shot
 // The pilot both scripted players share. `see` is how far ahead, in units,
-// it notices a star, an obstacle and a gate.
-const pilot = (game, see) => {
+// it notices a star, an obstacle and a gate. `gain` scales how hard it
+// steers for a given distance from where it wants to be.
+const pilot = (game, see, gain = 1) => {
   const TR = game.TR;
   const p = game.p;
   const found = game.objects.find(
@@ -105,7 +106,7 @@ const pilot = (game, see) => {
     // Positive control lowers the tunnel angle, so steer by the angle error
     // and damp with the current spin.
     return {
-      control: clamp(4 * wrap(p.a - target) + 0.3 * p.w, -1, 1),
+      control: clamp(gain * (4 * wrap(p.a - target) + 0.3 * p.w), -1, 1),
       fire: true,
     };
   }
@@ -173,7 +174,7 @@ const pilot = (game, see) => {
   const reach = game.roadLimit(p.z) - 6;
   targetX = clamp(targetX, -reach, reach);
   return {
-    control: clamp((targetX - p.sx) * 0.05 - p.vx * 0.004, -1, 1),
+    control: clamp(gain * ((targetX - p.sx) * 0.05 - p.vx * 0.004), -1, 1),
     fire: true,
   };
 };
@@ -188,7 +189,17 @@ export const lineBot = (game) =>
 //   1) whenever it is steering, a new error each `delay`.
 // The error comes from the bot's own seeded numbers, never the game's, so a
 // run repeats exactly. Each run needs its own bot: sloppyBot() makes one.
-export const SLOPPY = { delay: 0.18, lookahead: 0.8, precision: 0.1 };
+// - it steers more gently than lineBot, by `gain` for its vehicle. With a
+//   reaction delay, lineBot's firm hand overshoots and swings from side to
+//   side. These gains are the ones that keep it closest to the line it is
+//   aiming for in each vehicle (found by a sweep over whole courses and
+//   three seeds, 2026-12-14); a lighter craft needs a lighter touch.
+export const SLOPPY = {
+  delay: 0.18,
+  lookahead: 0.8,
+  precision: 0.1,
+  gain: { VECTOR: 0.15, VIPER: 0.12, BULWARK: 0.2 },
+};
 export const sloppyBot = (limits = SLOPPY, seed = 1) => {
   const queue = [];
   let error = 0,
@@ -202,7 +213,13 @@ export const sloppyBot = (limits = SLOPPY, seed = 1) => {
     const step = game.TR.STEP,
       lag = Math.round(limits.delay / step),
       far = limits.lookahead * game.p.v;
-    queue.push(pilot(game, { star: far, hazard: far, gate: far }).control);
+    queue.push(
+      pilot(
+        game,
+        { star: far, hazard: far, gate: far },
+        limits.gain?.[game.ship.name] ?? 1,
+      ).control,
+    );
     const decided = queue.length > lag ? queue.shift() : 0;
     if (--held <= 0) {
       held = Math.max(1, lag);
@@ -301,8 +318,11 @@ export function pairTable(pairs, left = "lineBot", right = "sloppyBot") {
     `course  ${left.padEnd(head.length)}  | ${right}`,
     `        ${head}  | ${head}`,
   ];
-  for (const [course, a, b] of pairs)
-    lines.push(`${course.padEnd(7)} ${cell(a)} | ${cell(b)}`);
+  // An optional fourth entry is a note printed after the row.
+  for (const [course, a, b, note] of pairs)
+    lines.push(
+      `${course.padEnd(7)} ${cell(a)} | ${cell(b)}${note ? " | " + note : ""}`,
+    );
   return lines.join("\n");
 }
 

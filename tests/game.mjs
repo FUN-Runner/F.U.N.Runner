@@ -1760,6 +1760,13 @@ for (const [ship, up, label] of [
       SLOPPY.precision === 0.1,
     "sloppyBot: delay 0.18 s, lookahead 0.8 s, steering precision 0.1",
   );
+  check(
+    SLOPPY.gain.VECTOR === 0.15 &&
+      SLOPPY.gain.VIPER === 0.12 &&
+      SLOPPY.gain.BULWARK === 0.2 &&
+      TR.SHIPS.every((s) => SLOPPY.gain[s.name] > 0),
+    "sloppyBot: a steering gain tuned for each vehicle",
+  );
   // Fly course 3 with lineBot and ask four sloppy bots at every step.
   const g = clearCourse(2);
   g.loadTrack();
@@ -2047,7 +2054,8 @@ for (const [ship, up, label] of [
 //   unsteady hand) is only reported, beside lineBot. Nothing is asked of it.
 {
   const rows = [],
-    pairs = [];
+    pairs = [],
+    sloppyHome = {};
   const runs = [
     ...TR.courses.map((_, i) => ({ course: i, label: String(i + 1) })),
     ...[0, 1, 2].map((i) => ({
@@ -2102,11 +2110,25 @@ for (const [ship, up, label] of [
           );
         }
       }
+      // On campaign courses 2 to 6 sloppyBot also flies four more seeds, to
+      // show how often it gets home.
+      const seeds = [1, 2, 3, 4, 5].map((seed) =>
+        !run.endless && run.course > 0
+          ? runBot(TR, run.course, sloppyBot(SLOPPY, seed), ship)
+          : null,
+      );
       pairs.push([
         `${vehicle.name.slice(0, 2)}${run.label}`,
         r,
-        runBot(TR, run.course, sloppyBot(), ship, run.endless),
+        seeds[0] ?? runBot(TR, run.course, sloppyBot(), ship, run.endless),
+        seeds[0]
+          ? `finishes ${seeds.filter((x) => x.finished).length} of 5 seeds`
+          : "",
       ]);
+      if (seeds[0])
+        sloppyHome[vehicle.name] =
+          (sloppyHome[vehicle.name] || 0) +
+          seeds.filter((x) => x.finished).length;
       rows.push({
         bot: "noInputBot",
         ...n,
@@ -2126,9 +2148,15 @@ for (const [ship, up, label] of [
   );
   console.log(botTable(rows));
   console.log(
-    `\nsloppyBot: reaction delay ${SLOPPY.delay} s, sees ${SLOPPY.lookahead} s ahead, steering off by up to ${SLOPPY.precision}. Report only.`,
+    `\nsloppyBot: reaction delay ${SLOPPY.delay} s, sees ${SLOPPY.lookahead} s ahead, steering off by up to ${SLOPPY.precision}, steering gain ${TR.SHIPS.map((s) => `${s.name} ${SLOPPY.gain[s.name]}`).join(", ")}. Report only. Rows are seed 1.`,
   );
   console.log(pairTable(pairs));
+  console.log(
+    "courses 2 to 6 over five seeds: " +
+      TR.SHIPS.map(
+        (s) => `${s.name} finishes ${sloppyHome[s.name]} of 25`,
+      ).join(", "),
+  );
 }
 // About half of the tunnel obstacles and gates block the natural line.
 for (let i = 0; i < TR.courses.length + 3; i++) {
