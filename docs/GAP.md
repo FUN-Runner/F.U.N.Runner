@@ -36,7 +36,7 @@ Ordered with the biggest gameplay difference first. "Original" claims are source
 | 30 | The clock shows tenths of a second. | Whole seconds. | `src/game.js`, `src/render.js` | 4698d25 |
 | 31 | Score numbers float in the world where a kill, a boost or a bonus was won. | Score changes only in the HUD. | `src/game.js`, `src/render.js` | 4a3c676 |
 | 32 | The first time a new thing is met (a boost marker, an armoured vehicle, firing), play freezes with an explanatory banner and the clock stops. | No banners in play; one hint line on the map screen. | `src/game.js`, `src/render.js` | open |
-| 33 | Hands off, the craft falls from vertical back to the floor in about 0.3 s. | 0.59 s as measured in review (`tools/vehicles.mjs` gives 0.54 s today, the same in every vehicle). | `src/core.js` (`TUNING.tunnel`) | open, awaiting playtest |
+| 33 | Hands off, the craft falls from vertical back to the floor in about 0.3 s. | 0.59 s as measured in review. After playtest pass 1 lowered the coast damping, `tools/vehicles.mjs` gives 0.45 s in the Vector, 0.49 s in the Viper and 0.43 s in the Bulwark, each then swinging a little past the floor. | `src/core.js` (`TUNING.tunnel`) | open, awaiting playtest |
 
 "Ours" describes v0.3, before any of this work. A row is closed when the commit named in the last column changed the game to match; rows 27 and 28 were found later, from measurements added to REFERENCE.md.
 

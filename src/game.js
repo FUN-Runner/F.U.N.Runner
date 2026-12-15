@@ -109,6 +109,10 @@
     get stat() {
       return stats(this.ship, this.up);
     }
+    // This vehicle's steering weight: its ramp and how far it carries.
+    get weight() {
+      return T.weight[this.ship.name];
+    }
     loadTrack() {
       this.track = makeTrack(
         this.index,
@@ -142,7 +146,11 @@
         boost: 0,
         inv: 0,
         cool: 0,
+        steer: 0, // the steering in effect, after the ramp
         bank: 0,
+        bankV: 0,
+        yaw: 0,
+        yawV: 0,
         tube: false,
         roll: 0,
         crash: 0,
@@ -712,7 +720,9 @@
       this.emit("fail", "TIME EXPIRED");
     }
     // `control` is the steering input, a float from -1 (full left) to 1.
-    update(dt, control = 0, fire = false) {
+    // `analog` says it comes from a stick or the mouse, which move by
+    // degrees and so steer directly; keys and the d-pad are eased.
+    update(dt, control = 0, fire = false, analog = false) {
       control = clamp(+control || 0, -1, 1);
       this.clock += dt;
       if (this.mode === "service") {
@@ -722,6 +732,8 @@
         this.p.sx = lerp(this.serviceStart.x, 0, approach);
         this.p.sy = lerp(this.serviceStart.y, RS, approach);
         this.p.bank *= Math.exp(-dt * 8);
+        this.p.yaw *= Math.exp(-dt * 8);
+        this.p.bankV = this.p.yawV = this.p.steer = 0;
         if (this.install) {
           let a = this.install;
           a.t += dt;
@@ -786,6 +798,15 @@
       const p = this.p,
         s = this.stat,
         t = this.track;
+      // A key is down or up, so the steering eases toward it over the
+      // vehicle's ramp time. Everything below steers by `turn`.
+      const weight = this.weight,
+        slew = dt / weight.ramp;
+      p.steer =
+        analog || !(weight.ramp > 0)
+          ? control
+          : p.steer + clamp(control - p.steer, -slew, slew);
+      const turn = p.steer;
       const seg = t.segAt(p.z);
       let want = seg.type === "tube";
       if (want && !p.tube) {
@@ -829,7 +850,7 @@
               )
             : 1;
         const steer =
-          -control *
+          -turn *
           q.steerForce *
           Math.pow(s.handling, q.handlingPower) *
           Math.max(q.steerMinFactor, speedGain) *
@@ -842,23 +863,22 @@
           steer +
           push -
           q.floorPull * Math.sin(p.a - PI / 2) -
-          p.w * lerp(q.dampCoast, q.dampSteer, Math.abs(control));
+          p.w * lerp(weight.tunnelCoast, q.dampSteer, Math.abs(turn));
         p.w = clamp(p.w + a * dt, -q.maxSpin, q.maxSpin);
         // No clamp: the angle wraps, so the craft can cross the ceiling.
         p.a = PI / 2 + angle(p.a + p.w * dt, PI / 2);
         p.sx = RS * Math.cos(p.a);
         p.sy = RS * Math.sin(p.a);
-        p.bank = lerp(p.bank, -p.w * T.tunnel.bank, dt * T.tunnel.bankRate);
       } else {
         p.vx +=
-          control *
+          turn *
           (p.h > T.flat.airborneAbove
             ? T.flat.airSteerAccel
             : T.flat.steerAccel) *
           s.handling *
           dt;
         p.vx *= Math.exp(
-          -lerp(T.flat.dampCoast, T.flat.dampSteer, Math.abs(control)) * dt,
+          -lerp(weight.roadCoast, T.flat.dampSteer, Math.abs(turn)) * dt,
         );
         p.vx = clamp(
           p.vx,
@@ -903,9 +923,22 @@
         }
         p.sx = p.x;
         p.sy = t.roadSurface(p.z, p.x) - (R - RS) - p.h;
-        p.bank = lerp(p.bank, p.vx * T.flat.bank, dt * T.flat.bankRate);
         p.roll *= Math.exp(-dt * T.flat.levelRate);
       }
+      // Body: it rolls into the turn and points its nose at it, following
+      // on a spring that swings a little past. Positive is to the right.
+      const body = T.body,
+        rollTo =
+          turn * body.rollSteer +
+          (p.tube ? -p.w * body.rollTunnel : p.vx * body.rollRoad),
+        yawTo =
+          turn * body.yawSteer +
+          (p.tube ? -p.w * body.yawTunnel : p.vx * body.yawRoad),
+        drag = 2 * body.damping * Math.sqrt(body.spring);
+      p.bankV += (body.spring * (rollTo - p.bank) - drag * p.bankV) * dt;
+      p.bank += p.bankV * dt;
+      p.yawV += (body.spring * (yawTo - p.yaw) - drag * p.yawV) * dt;
+      p.yaw += p.yawV * dt;
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
       if (!p.boost) p.boostChain = 0;
@@ -945,13 +978,19 @@
           this.camRoll,
         ) *
         (1 - Math.exp(-dt * T.camera.rollRate));
+      // On the road the view follows `sideFollow` of the craft's sideways
+      // position near the centre line, and more toward the rails, so that
+      // the craft's side is never further than `sideReach` from the centre
+      // of the view: the whole craft stays on screen. The view arrives a
+      // little after the craft does (sideRate), but never lets it past that.
+      const room = Math.max(1, T.camera.sideReach - this.halfWidth),
+        shown = room * Math.tanh(((1 - T.camera.sideFollow) * p.x) / room);
       this.camX = lerp(
         this.camX,
-        p.tube
-          ? (1 - roll) * p.sx * T.camera.tubeSideFollow
-          : p.x * T.camera.sideFollow,
+        p.tube ? (1 - roll) * p.sx * T.camera.tubeSideFollow : p.x - shown,
         1 - Math.exp(-dt * T.camera.sideRate),
       );
+      if (!p.tube) this.camX = clamp(this.camX, p.x - room, p.x + room);
       this.camLift = lerp(
         this.camLift,
         p.tube

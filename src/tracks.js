@@ -368,16 +368,16 @@
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [58, 66, 68, 67, 64, 65],
-      [49, 54, 55, 55, 54, 53],
-      [67, 75, 78, 77, 76, 78],
+      [58, 65, 68, 67, 67, 65],
+      [49, 54, 56, 55, 55, 53],
+      [67, 75, 78, 77, 79, 78],
     ],
     endless: [
-      [57, 63, 52, 52, 57, 57, 58, 57, 56, 56, 53, 54],
+      [57, 63, 52, 52, 57, 57, 58, 57, 57, 56, 53, 54],
       [47, 51, 43, 43, 47, 47, 48, 47, 47, 46, 44, 44],
-      [68, 73, 62, 61, 68, 68, 69, 68, 67, 67, 63, 63],
+      [68, 74, 62, 61, 68, 68, 69, 68, 67, 67, 63, 63],
     ],
-    pace: [0.706, 0.583, 0.84],
+    pace: [0.708, 0.583, 0.84],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
@@ -555,6 +555,7 @@
       let line = naturalLines.get(seg);
       if (line) return line;
       const q = TUNING.tunnel,
+        coast = TUNING.weight.VECTOR.tunnelCoast,
         dt = NATURAL_STEP / TUNING.track.naturalSpeed;
       line = [0];
       let theta = 0,
@@ -563,7 +564,7 @@
         spin +=
           (TR.bendPush(track.bendAt(z), 1) -
             q.floorPull * Math.sin(theta) -
-            spin * q.dampCoast) *
+            spin * coast) *
           dt;
         theta += spin * dt;
         line.push(theta);

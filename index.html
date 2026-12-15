@@ -219,8 +219,9 @@ const TR = (() => {
       ceilingGrip: 0.45,
       ceilingGripSpan: 0.3,
       floorPull: 30, // pull back to the floor
-      dampCoast: 7, // damping with no steering input
-      dampSteer: 3.5, // damping while steering
+      // Damping while steering. With no input it is the vehicle's own
+      // `tunnelCoast`, in `weight` below.
+      dampSteer: 3.5,
       bendForce: 108, // push to the outside wall from a full-strength bend at cruise
       bendSpeedPower: 2, // bend push scales with (speed / cruise) ^ this
       bendScale: 3200, // turns path curvature into a -1..1 bend strength
@@ -230,8 +231,6 @@ const TR = (() => {
       maxSpin: 14, // rad/s cap on angular speed
       entrySpin: 0.55, // share of sideways road speed kept on entering a tube
       entryMinY: 6,
-      bank: 0.03, // visual bank per rad/s of spin
-      bankRate: 10,
       // Tunnel objects are placed relative to the natural line (where a
       // hands-off craft rides at cruise). Lane +/-1 is this far from it.
       laneOffset: 0.9, // rad
@@ -242,15 +241,45 @@ const TR = (() => {
       steerAccel: 1550, // u/s^2 at full steer on the road, times handling
       airSteerAccel: 850, // same while airborne
       airborneAbove: 1, // u of height that counts as airborne for steering
-      dampCoast: 8,
+      // Damping while steering. With no input it is the vehicle's own
+      // `roadCoast`, in `weight` below.
       dampSteer: 4.5,
       maxSideSpeed: 290, // u/s, times handling
       wallMargin: 3, // u kept between the craft's side and the rail
       wallHitSpeed: 90, // sideways u/s above which a wall scrape does damage
       wallRebound: 0.1,
-      bank: 0.001, // visual bank per u/s of sideways speed
-      bankRate: 9,
       levelRate: 8, // 1/s; how fast a craft dropped from a tube wall levels out
+    },
+    // Steering weight, one row per vehicle. Heavier craft get more ramp and
+    // more carry, lighter ones less.
+    //   ramp: seconds a key or d-pad press takes to reach full steer, and to
+    //     fall back to none. A stick and the mouse steer directly.
+    //   roadCoast, tunnelCoast: damping with no steering input (1/s). Lower
+    //     carries the craft further after the steering is let go, and in a
+    //     tunnel lets it swing a little past the floor before it settles.
+    // The natural line is flown with the Vector's tunnelCoast.
+    weight: {
+      VECTOR: { ramp: 0.12, roadCoast: 4.5, tunnelCoast: 5 },
+      VIPER: { ramp: 0.09, roadCoast: 5.5, tunnelCoast: 6 },
+      BULWARK: { ramp: 0.16, roadCoast: 3.8, tunnelCoast: 4.3 },
+    },
+    // How the craft's body shows the steering. Drawn only: nothing that
+    // decides a run reads it. Angles in rad.
+    body: {
+      rollSteer: 0.28, // roll into the turn at full steer
+      rollRoad: 0.0004, // more roll per u/s of sideways speed on the road
+      rollTunnel: 0.01, // more roll per rad/s of spin in a tunnel
+      yawSteer: 0.14, // the nose turns this far toward the turn at full steer
+      yawRoad: 0.0003, // more yaw per u/s of sideways speed on the road
+      yawTunnel: 0.01, // more yaw per rad/s of spin in a tunnel
+      // The body follows on a spring. A damping share under 1 lets it swing
+      // past where it is going, so when the steering stops the craft rocks
+      // a little the other way before it levels.
+      spring: 120, // 1/s^2
+      damping: 0.4,
+      // A rolled craft turns about its low side, not its middle, so that
+      // side does not sink into the road: 1 lifts it fully, 0 not at all.
+      rollLift: 1,
     },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
@@ -493,11 +522,16 @@ const TR = (() => {
       focal: 415,
       boostFocal: 355,
       rollRate: 7, // 1/s follow rates
-      flatRoll: 0.45, // share of the craft's bank the camera rolls on flats
-      sideRate: 9,
-      // Share of the craft's sideways position followed on the road. At 0.7 a
-      // craft at the rail sits about 0.18 of the screen width off centre.
-      sideFollow: 0.7,
+      flatRoll: 0.28, // share of the craft's bank the camera rolls on flats
+      // The view follows the craft sideways at this rate: low enough that
+      // the craft moves on screen first and the view catches up.
+      sideRate: 5,
+      // Share of the craft's sideways position followed on the road, near
+      // the centre line. Toward the rails the view follows more, so that the
+      // craft's side is never further than sideReach (u) from the centre of
+      // the view, however far the view lags: the whole craft stays on screen.
+      sideFollow: 0.45,
+      sideReach: 80,
       liftRate: 6,
       liftFollow: 0.5, // share of jump height followed
       // With a level camera the view shifts toward the craft in a tube by
@@ -993,16 +1027,16 @@ const TR = (() => {
   // BEGIN LIMITS (written by `node tools/limits.mjs --write`; do not edit by hand)
   const LIMITS = {
     campaign: [
-      [58, 66, 68, 67, 64, 65],
-      [49, 54, 55, 55, 54, 53],
-      [67, 75, 78, 77, 76, 78],
+      [58, 65, 68, 67, 67, 65],
+      [49, 54, 56, 55, 55, 53],
+      [67, 75, 78, 77, 79, 78],
     ],
     endless: [
-      [57, 63, 52, 52, 57, 57, 58, 57, 56, 56, 53, 54],
+      [57, 63, 52, 52, 57, 57, 58, 57, 57, 56, 53, 54],
       [47, 51, 43, 43, 47, 47, 48, 47, 47, 46, 44, 44],
-      [68, 73, 62, 61, 68, 68, 69, 68, 67, 67, 63, 63],
+      [68, 74, 62, 61, 68, 68, 69, 68, 67, 67, 63, 63],
     ],
-    pace: [0.706, 0.583, 0.84],
+    pace: [0.708, 0.583, 0.84],
   };
   // END LIMITS
   // Endless sectors past the end of the table, or built from another seed,
@@ -1180,6 +1214,7 @@ const TR = (() => {
       let line = naturalLines.get(seg);
       if (line) return line;
       const q = TUNING.tunnel,
+        coast = TUNING.weight.VECTOR.tunnelCoast,
         dt = NATURAL_STEP / TUNING.track.naturalSpeed;
       line = [0];
       let theta = 0,
@@ -1188,7 +1223,7 @@ const TR = (() => {
         spin +=
           (TR.bendPush(track.bendAt(z), 1) -
             q.floorPull * Math.sin(theta) -
-            spin * q.dampCoast) *
+            spin * coast) *
           dt;
         theta += spin * dt;
         line.push(theta);
@@ -1760,6 +1795,10 @@ const TR = (() => {
     get stat() {
       return stats(this.ship, this.up);
     }
+    // This vehicle's steering weight: its ramp and how far it carries.
+    get weight() {
+      return T.weight[this.ship.name];
+    }
     loadTrack() {
       this.track = makeTrack(
         this.index,
@@ -1793,7 +1832,11 @@ const TR = (() => {
         boost: 0,
         inv: 0,
         cool: 0,
+        steer: 0, // the steering in effect, after the ramp
         bank: 0,
+        bankV: 0,
+        yaw: 0,
+        yawV: 0,
         tube: false,
         roll: 0,
         crash: 0,
@@ -2363,7 +2406,9 @@ const TR = (() => {
       this.emit("fail", "TIME EXPIRED");
     }
     // `control` is the steering input, a float from -1 (full left) to 1.
-    update(dt, control = 0, fire = false) {
+    // `analog` says it comes from a stick or the mouse, which move by
+    // degrees and so steer directly; keys and the d-pad are eased.
+    update(dt, control = 0, fire = false, analog = false) {
       control = clamp(+control || 0, -1, 1);
       this.clock += dt;
       if (this.mode === "service") {
@@ -2373,6 +2418,8 @@ const TR = (() => {
         this.p.sx = lerp(this.serviceStart.x, 0, approach);
         this.p.sy = lerp(this.serviceStart.y, RS, approach);
         this.p.bank *= Math.exp(-dt * 8);
+        this.p.yaw *= Math.exp(-dt * 8);
+        this.p.bankV = this.p.yawV = this.p.steer = 0;
         if (this.install) {
           let a = this.install;
           a.t += dt;
@@ -2437,6 +2484,15 @@ const TR = (() => {
       const p = this.p,
         s = this.stat,
         t = this.track;
+      // A key is down or up, so the steering eases toward it over the
+      // vehicle's ramp time. Everything below steers by `turn`.
+      const weight = this.weight,
+        slew = dt / weight.ramp;
+      p.steer =
+        analog || !(weight.ramp > 0)
+          ? control
+          : p.steer + clamp(control - p.steer, -slew, slew);
+      const turn = p.steer;
       const seg = t.segAt(p.z);
       let want = seg.type === "tube";
       if (want && !p.tube) {
@@ -2480,7 +2536,7 @@ const TR = (() => {
               )
             : 1;
         const steer =
-          -control *
+          -turn *
           q.steerForce *
           Math.pow(s.handling, q.handlingPower) *
           Math.max(q.steerMinFactor, speedGain) *
@@ -2493,23 +2549,22 @@ const TR = (() => {
           steer +
           push -
           q.floorPull * Math.sin(p.a - PI / 2) -
-          p.w * lerp(q.dampCoast, q.dampSteer, Math.abs(control));
+          p.w * lerp(weight.tunnelCoast, q.dampSteer, Math.abs(turn));
         p.w = clamp(p.w + a * dt, -q.maxSpin, q.maxSpin);
         // No clamp: the angle wraps, so the craft can cross the ceiling.
         p.a = PI / 2 + angle(p.a + p.w * dt, PI / 2);
         p.sx = RS * Math.cos(p.a);
         p.sy = RS * Math.sin(p.a);
-        p.bank = lerp(p.bank, -p.w * T.tunnel.bank, dt * T.tunnel.bankRate);
       } else {
         p.vx +=
-          control *
+          turn *
           (p.h > T.flat.airborneAbove
             ? T.flat.airSteerAccel
             : T.flat.steerAccel) *
           s.handling *
           dt;
         p.vx *= Math.exp(
-          -lerp(T.flat.dampCoast, T.flat.dampSteer, Math.abs(control)) * dt,
+          -lerp(weight.roadCoast, T.flat.dampSteer, Math.abs(turn)) * dt,
         );
         p.vx = clamp(
           p.vx,
@@ -2554,9 +2609,22 @@ const TR = (() => {
         }
         p.sx = p.x;
         p.sy = t.roadSurface(p.z, p.x) - (R - RS) - p.h;
-        p.bank = lerp(p.bank, p.vx * T.flat.bank, dt * T.flat.bankRate);
         p.roll *= Math.exp(-dt * T.flat.levelRate);
       }
+      // Body: it rolls into the turn and points its nose at it, following
+      // on a spring that swings a little past. Positive is to the right.
+      const body = T.body,
+        rollTo =
+          turn * body.rollSteer +
+          (p.tube ? -p.w * body.rollTunnel : p.vx * body.rollRoad),
+        yawTo =
+          turn * body.yawSteer +
+          (p.tube ? -p.w * body.yawTunnel : p.vx * body.yawRoad),
+        drag = 2 * body.damping * Math.sqrt(body.spring);
+      p.bankV += (body.spring * (rollTo - p.bank) - drag * p.bankV) * dt;
+      p.bank += p.bankV * dt;
+      p.yawV += (body.spring * (yawTo - p.yaw) - drag * p.yawV) * dt;
+      p.yaw += p.yawV * dt;
       const boosted = p.boost > 0;
       p.boost = Math.max(0, p.boost - dt);
       if (!p.boost) p.boostChain = 0;
@@ -2596,13 +2664,19 @@ const TR = (() => {
           this.camRoll,
         ) *
         (1 - Math.exp(-dt * T.camera.rollRate));
+      // On the road the view follows `sideFollow` of the craft's sideways
+      // position near the centre line, and more toward the rails, so that
+      // the craft's side is never further than `sideReach` from the centre
+      // of the view: the whole craft stays on screen. The view arrives a
+      // little after the craft does (sideRate), but never lets it past that.
+      const room = Math.max(1, T.camera.sideReach - this.halfWidth),
+        shown = room * Math.tanh(((1 - T.camera.sideFollow) * p.x) / room);
       this.camX = lerp(
         this.camX,
-        p.tube
-          ? (1 - roll) * p.sx * T.camera.tubeSideFollow
-          : p.x * T.camera.sideFollow,
+        p.tube ? (1 - roll) * p.sx * T.camera.tubeSideFollow : p.x - shown,
         1 - Math.exp(-dt * T.camera.sideRate),
       );
+      if (!p.tube) this.camX = clamp(this.camX, p.x - room, p.x + room);
       this.camLift = lerp(
         this.camLift,
         p.tube
@@ -3760,8 +3834,13 @@ const TR = (() => {
       this.roll = game.camRoll * (1 - this.service);
       this.c = Math.cos(this.roll);
       this.s = Math.sin(this.roll);
-      this.camX = game.camX;
-      this.camY = 48 - game.camLift;
+      // The view rolls about the craft, not about the middle of the track,
+      // so that a roll tilts the world and leaves the craft where it was.
+      const at = t.path(p.z),
+        px = at.x - this.cam.x - this.cam.dx * CAM.distance + p.sx,
+        py = at.y - this.cam.y - this.cam.dy * CAM.distance + p.sy;
+      this.camX = game.camX + px * this.c - py * this.s - px;
+      this.camY = 48 - game.camLift + px * this.s + py * this.c - py;
       // Reduced motion: no shake and a fixed zoom.
       const shake = game.calm ? 0 : game.shake * (1 - this.service);
       this.shx = shake * Math.sin(game.clock * 78);
@@ -3871,13 +3950,23 @@ const TR = (() => {
     // surface it rides. Needs setCamera first.
     craftFaces(game) {
       const p = game.p,
-        a = this.service
-          ? lerp(p.bank, 0, this.service)
-          : (p.tube ? p.a - PI / 2 : p.roll) + p.bank,
+        bank = lerp(p.bank, 0, this.service),
+        // The tilt of the surface it rides: a tube wall, or the road.
+        surface = this.service ? 0 : p.tube ? p.a - PI / 2 : p.roll,
+        a = surface + bank,
         c = Math.cos(a),
         s = Math.sin(a),
-        x = lerp(p.sx, 0, this.service),
-        y = lerp(p.sy, RS, this.service);
+        // It rolls about its low side: lifted off the surface by as much
+        // as that side would otherwise sink into it.
+        lift =
+          TR.TUNING.body.rollLift * game.halfWidth * Math.abs(Math.sin(bank)),
+        // The nose turns toward the turn: a yaw about the craft's own
+        // upright, before it is rolled onto its surface.
+        yaw = lerp(p.yaw, 0, this.service),
+        yc = Math.cos(yaw),
+        ys = Math.sin(yaw),
+        x = lerp(p.sx, 0, this.service) + lift * Math.sin(surface),
+        y = lerp(p.sy, RS, this.service) - lift * Math.cos(surface);
       return TR.mesh(
         game.ship,
         game.up,
@@ -3887,9 +3976,11 @@ const TR = (() => {
         game.mode === "service" ? 0 : p.v / game.stat.speed,
       ).map((f) => [
         f,
-        f.p.map(([X, Y, Z]) =>
-          this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c),
-        ),
+        f.p.map(([X0, Y, Z0]) => {
+          const X = X0 * yc + Z0 * ys,
+            Z = Z0 * yc - X0 * ys;
+          return this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c);
+        }),
       ]);
     }
     // The craft's bounding box on screen: [left, top, right, bottom].
@@ -4875,33 +4966,48 @@ const TR = (() => {
 (() => {
   const T = TR.TUNING;
   // Each row: [path in TUNING, label, lowest, highest, step].
+  const perVehicle = (name) => ({
+    title: name + " WEIGHT",
+    rows: [
+      [`weight.${name}.ramp`, "steering ramp, s", 0, 0.4, 0.01],
+      [`weight.${name}.roadCoast`, "road coast damping", 0, 12, 0.1],
+      [`weight.${name}.tunnelCoast`, "tunnel coast damping", 0, 12, 0.1],
+    ],
+  });
   const GROUPS = [
-    {
-      title: "STEERING",
-      rows: [
-        ["flat.steerAccel", "road steer force", 400, 3000, 10],
-        ["flat.dampSteer", "road damping, steering", 0, 12, 0.1],
-        ["flat.dampCoast", "road damping, coasting", 0, 12, 0.1],
-        ["flat.maxSideSpeed", "road top side speed", 100, 500, 5],
-        ["tunnel.steerForce", "tunnel steer force", 5, 60, 0.1],
-        ["tunnel.dampSteer", "tunnel damping, steering", 0, 12, 0.1],
-        ["tunnel.dampCoast", "tunnel damping, coasting", 0, 12, 0.1],
-      ],
-    },
+    ...TR.SHIPS.map((s) => perVehicle(s.name)),
     {
       title: "CAMERA",
       rows: [
         ["camera.sideFollow", "road side follow", 0, 1, 0.01],
+        ["camera.sideReach", "road side reach (on screen)", 40, 140, 1],
         ["camera.tubeSideFollow", "tunnel side follow", 0, 1, 0.01],
-        ["camera.sideRate", "side follow rate", 1, 20, 0.5],
+        ["camera.sideRate", "side follow rate (lag)", 1, 20, 0.5],
         ["camera.flatRoll", "camera roll on road", 0, 1, 0.01],
       ],
     },
     {
       title: "BODY",
       rows: [
-        ["flat.bank", "road roll per side speed", 0, 0.004, 0.0001],
-        ["tunnel.bank", "tunnel roll per spin", 0, 0.15, 0.005],
+        ["body.rollSteer", "roll at full steer", 0, 0.8, 0.01],
+        ["body.rollRoad", "roll per road side speed", 0, 0.003, 0.0001],
+        ["body.rollTunnel", "roll per tunnel spin", 0, 0.15, 0.005],
+        ["body.yawSteer", "nose yaw at full steer", 0, 0.5, 0.01],
+        ["body.yawRoad", "yaw per road side speed", 0, 0.002, 0.0001],
+        ["body.yawTunnel", "yaw per tunnel spin", 0, 0.1, 0.005],
+        ["body.spring", "body spring", 20, 400, 5],
+        ["body.damping", "body damping (low rocks)", 0.1, 1.2, 0.05],
+        ["body.rollLift", "roll about the low side", 0, 1, 0.05],
+      ],
+    },
+    {
+      title: "STEERING FORCE",
+      rows: [
+        ["flat.steerAccel", "road steer force", 400, 3000, 10],
+        ["flat.dampSteer", "road damping, steering", 0, 12, 0.1],
+        ["flat.maxSideSpeed", "road top side speed", 100, 500, 5],
+        ["tunnel.steerForce", "tunnel steer force", 5, 60, 0.1],
+        ["tunnel.dampSteer", "tunnel damping, steering", 0, 12, 0.1],
       ],
     },
   ];
@@ -5182,7 +5288,14 @@ const TR = (() => {
   // Gamepad: polled every frame. The stick steers as a float from -1 to 1
   // with the deadzone removed; buttons act on the frame they go down.
   const PAD = TR.TUNING.input;
-  const pad = { steer: 0, fire: false, was: {}, connected: false };
+  // `digital`: the d-pad is steering, which is eased as a key is.
+  const pad = {
+    steer: 0,
+    digital: false,
+    fire: false,
+    was: {},
+    connected: false,
+  };
   // Every button counted as held, so that none "goes down" until released.
   const ALL_HELD = Object.fromEntries(
     ["confirm", "back", "shock", "pause", "up", "down", "left", "right"].map(
@@ -5196,6 +5309,7 @@ const TR = (() => {
   };
   function pollPad() {
     pad.steer = 0;
+    pad.digital = false;
     pad.fire = false;
     // While the window is not in front the pad is not read at all: it may
     // be steering some other program. A button still down when the window
@@ -5229,6 +5343,7 @@ const TR = (() => {
     if (Object.values(now).some(Boolean)) audio.init();
     if (hit("pause")) pauseOrBack();
     else if (game.mode === "play") {
+      pad.digital = down(14) || down(15);
       pad.steer = down(14) ? -1 : down(15) ? 1 : TR.deadzone(x, game.deadzone);
       pad.fire = now.confirm || down(PAD.buttons.fireAlt);
       if (hit("shock")) game.shock();
@@ -5262,12 +5377,16 @@ const TR = (() => {
     else steer.drop("mouse");
     if (pad.connected) steer.report("pad", pad.steer);
     else steer.drop("pad");
-    const control = steer.control;
+    const control = steer.control,
+      // The mouse and the stick steer by degrees; keys and the d-pad do not.
+      analog =
+        steer.device === "mouse" || (steer.device === "pad" && !pad.digital);
     while (acc >= TR.STEP) {
       game.update(
         TR.STEP,
         control,
         activePointer || held.has("Space") || held.has("KeyZ") || pad.fire,
+        analog,
       );
       acc -= TR.STEP;
     }
@@ -5282,8 +5401,8 @@ const TR = (() => {
     pad,
     steer,
     panel,
-    step(n, control = 0, fire = false) {
-      for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire);
+    step(n, control = 0, fire = false, analog = false) {
+      for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire, analog);
       renderer.render(game);
     },
     start(i = 0) {

@@ -218,8 +218,9 @@ const TR = (() => {
       ceilingGrip: 0.45,
       ceilingGripSpan: 0.3,
       floorPull: 30, // pull back to the floor
-      dampCoast: 7, // damping with no steering input
-      dampSteer: 3.5, // damping while steering
+      // Damping while steering. With no input it is the vehicle's own
+      // `tunnelCoast`, in `weight` below.
+      dampSteer: 3.5,
       bendForce: 108, // push to the outside wall from a full-strength bend at cruise
       bendSpeedPower: 2, // bend push scales with (speed / cruise) ^ this
       bendScale: 3200, // turns path curvature into a -1..1 bend strength
@@ -229,8 +230,6 @@ const TR = (() => {
       maxSpin: 14, // rad/s cap on angular speed
       entrySpin: 0.55, // share of sideways road speed kept on entering a tube
       entryMinY: 6,
-      bank: 0.03, // visual bank per rad/s of spin
-      bankRate: 10,
       // Tunnel objects are placed relative to the natural line (where a
       // hands-off craft rides at cruise). Lane +/-1 is this far from it.
       laneOffset: 0.9, // rad
@@ -241,15 +240,45 @@ const TR = (() => {
       steerAccel: 1550, // u/s^2 at full steer on the road, times handling
       airSteerAccel: 850, // same while airborne
       airborneAbove: 1, // u of height that counts as airborne for steering
-      dampCoast: 8,
+      // Damping while steering. With no input it is the vehicle's own
+      // `roadCoast`, in `weight` below.
       dampSteer: 4.5,
       maxSideSpeed: 290, // u/s, times handling
       wallMargin: 3, // u kept between the craft's side and the rail
       wallHitSpeed: 90, // sideways u/s above which a wall scrape does damage
       wallRebound: 0.1,
-      bank: 0.001, // visual bank per u/s of sideways speed
-      bankRate: 9,
       levelRate: 8, // 1/s; how fast a craft dropped from a tube wall levels out
+    },
+    // Steering weight, one row per vehicle. Heavier craft get more ramp and
+    // more carry, lighter ones less.
+    //   ramp: seconds a key or d-pad press takes to reach full steer, and to
+    //     fall back to none. A stick and the mouse steer directly.
+    //   roadCoast, tunnelCoast: damping with no steering input (1/s). Lower
+    //     carries the craft further after the steering is let go, and in a
+    //     tunnel lets it swing a little past the floor before it settles.
+    // The natural line is flown with the Vector's tunnelCoast.
+    weight: {
+      VECTOR: { ramp: 0.12, roadCoast: 4.5, tunnelCoast: 5 },
+      VIPER: { ramp: 0.09, roadCoast: 5.5, tunnelCoast: 6 },
+      BULWARK: { ramp: 0.16, roadCoast: 3.8, tunnelCoast: 4.3 },
+    },
+    // How the craft's body shows the steering. Drawn only: nothing that
+    // decides a run reads it. Angles in rad.
+    body: {
+      rollSteer: 0.28, // roll into the turn at full steer
+      rollRoad: 0.0004, // more roll per u/s of sideways speed on the road
+      rollTunnel: 0.01, // more roll per rad/s of spin in a tunnel
+      yawSteer: 0.14, // the nose turns this far toward the turn at full steer
+      yawRoad: 0.0003, // more yaw per u/s of sideways speed on the road
+      yawTunnel: 0.01, // more yaw per rad/s of spin in a tunnel
+      // The body follows on a spring. A damping share under 1 lets it swing
+      // past where it is going, so when the steering stops the craft rocks
+      // a little the other way before it levels.
+      spring: 120, // 1/s^2
+      damping: 0.4,
+      // A rolled craft turns about its low side, not its middle, so that
+      // side does not sink into the road: 1 lifts it fully, 0 not at all.
+      rollLift: 1,
     },
     ramp: {
       catchMargin: 8, // u added to the ramp half-width when catching the craft
@@ -492,11 +521,16 @@ const TR = (() => {
       focal: 415,
       boostFocal: 355,
       rollRate: 7, // 1/s follow rates
-      flatRoll: 0.45, // share of the craft's bank the camera rolls on flats
-      sideRate: 9,
-      // Share of the craft's sideways position followed on the road. At 0.7 a
-      // craft at the rail sits about 0.18 of the screen width off centre.
-      sideFollow: 0.7,
+      flatRoll: 0.28, // share of the craft's bank the camera rolls on flats
+      // The view follows the craft sideways at this rate: low enough that
+      // the craft moves on screen first and the view catches up.
+      sideRate: 5,
+      // Share of the craft's sideways position followed on the road, near
+      // the centre line. Toward the rails the view follows more, so that the
+      // craft's side is never further than sideReach (u) from the centre of
+      // the view, however far the view lags: the whole craft stays on screen.
+      sideFollow: 0.45,
+      sideReach: 80,
       liftRate: 6,
       liftFollow: 0.5, // share of jump height followed
       // With a level camera the view shifts toward the craft in a tube by

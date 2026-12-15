@@ -382,8 +382,13 @@
       this.roll = game.camRoll * (1 - this.service);
       this.c = Math.cos(this.roll);
       this.s = Math.sin(this.roll);
-      this.camX = game.camX;
-      this.camY = 48 - game.camLift;
+      // The view rolls about the craft, not about the middle of the track,
+      // so that a roll tilts the world and leaves the craft where it was.
+      const at = t.path(p.z),
+        px = at.x - this.cam.x - this.cam.dx * CAM.distance + p.sx,
+        py = at.y - this.cam.y - this.cam.dy * CAM.distance + p.sy;
+      this.camX = game.camX + px * this.c - py * this.s - px;
+      this.camY = 48 - game.camLift + px * this.s + py * this.c - py;
       // Reduced motion: no shake and a fixed zoom.
       const shake = game.calm ? 0 : game.shake * (1 - this.service);
       this.shx = shake * Math.sin(game.clock * 78);
@@ -493,13 +498,23 @@
     // surface it rides. Needs setCamera first.
     craftFaces(game) {
       const p = game.p,
-        a = this.service
-          ? lerp(p.bank, 0, this.service)
-          : (p.tube ? p.a - PI / 2 : p.roll) + p.bank,
+        bank = lerp(p.bank, 0, this.service),
+        // The tilt of the surface it rides: a tube wall, or the road.
+        surface = this.service ? 0 : p.tube ? p.a - PI / 2 : p.roll,
+        a = surface + bank,
         c = Math.cos(a),
         s = Math.sin(a),
-        x = lerp(p.sx, 0, this.service),
-        y = lerp(p.sy, RS, this.service);
+        // It rolls about its low side: lifted off the surface by as much
+        // as that side would otherwise sink into it.
+        lift =
+          TR.TUNING.body.rollLift * game.halfWidth * Math.abs(Math.sin(bank)),
+        // The nose turns toward the turn: a yaw about the craft's own
+        // upright, before it is rolled onto its surface.
+        yaw = lerp(p.yaw, 0, this.service),
+        yc = Math.cos(yaw),
+        ys = Math.sin(yaw),
+        x = lerp(p.sx, 0, this.service) + lift * Math.sin(surface),
+        y = lerp(p.sy, RS, this.service) - lift * Math.cos(surface);
       return TR.mesh(
         game.ship,
         game.up,
@@ -509,9 +524,11 @@
         game.mode === "service" ? 0 : p.v / game.stat.speed,
       ).map((f) => [
         f,
-        f.p.map(([X, Y, Z]) =>
-          this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c),
-        ),
+        f.p.map(([X0, Y, Z0]) => {
+          const X = X0 * yc + Z0 * ys,
+            Z = Z0 * yc - X0 * ys;
+          return this.project(p.z + Z, x + X * c - Y * s, y + X * s + Y * c);
+        }),
       ]);
     }
     // The craft's bounding box on screen: [left, top, right, bottom].

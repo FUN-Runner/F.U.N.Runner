@@ -3,33 +3,48 @@
 (() => {
   const T = TR.TUNING;
   // Each row: [path in TUNING, label, lowest, highest, step].
+  const perVehicle = (name) => ({
+    title: name + " WEIGHT",
+    rows: [
+      [`weight.${name}.ramp`, "steering ramp, s", 0, 0.4, 0.01],
+      [`weight.${name}.roadCoast`, "road coast damping", 0, 12, 0.1],
+      [`weight.${name}.tunnelCoast`, "tunnel coast damping", 0, 12, 0.1],
+    ],
+  });
   const GROUPS = [
-    {
-      title: "STEERING",
-      rows: [
-        ["flat.steerAccel", "road steer force", 400, 3000, 10],
-        ["flat.dampSteer", "road damping, steering", 0, 12, 0.1],
-        ["flat.dampCoast", "road damping, coasting", 0, 12, 0.1],
-        ["flat.maxSideSpeed", "road top side speed", 100, 500, 5],
-        ["tunnel.steerForce", "tunnel steer force", 5, 60, 0.1],
-        ["tunnel.dampSteer", "tunnel damping, steering", 0, 12, 0.1],
-        ["tunnel.dampCoast", "tunnel damping, coasting", 0, 12, 0.1],
-      ],
-    },
+    ...TR.SHIPS.map((s) => perVehicle(s.name)),
     {
       title: "CAMERA",
       rows: [
         ["camera.sideFollow", "road side follow", 0, 1, 0.01],
+        ["camera.sideReach", "road side reach (on screen)", 40, 140, 1],
         ["camera.tubeSideFollow", "tunnel side follow", 0, 1, 0.01],
-        ["camera.sideRate", "side follow rate", 1, 20, 0.5],
+        ["camera.sideRate", "side follow rate (lag)", 1, 20, 0.5],
         ["camera.flatRoll", "camera roll on road", 0, 1, 0.01],
       ],
     },
     {
       title: "BODY",
       rows: [
-        ["flat.bank", "road roll per side speed", 0, 0.004, 0.0001],
-        ["tunnel.bank", "tunnel roll per spin", 0, 0.15, 0.005],
+        ["body.rollSteer", "roll at full steer", 0, 0.8, 0.01],
+        ["body.rollRoad", "roll per road side speed", 0, 0.003, 0.0001],
+        ["body.rollTunnel", "roll per tunnel spin", 0, 0.15, 0.005],
+        ["body.yawSteer", "nose yaw at full steer", 0, 0.5, 0.01],
+        ["body.yawRoad", "yaw per road side speed", 0, 0.002, 0.0001],
+        ["body.yawTunnel", "yaw per tunnel spin", 0, 0.1, 0.005],
+        ["body.spring", "body spring", 20, 400, 5],
+        ["body.damping", "body damping (low rocks)", 0.1, 1.2, 0.05],
+        ["body.rollLift", "roll about the low side", 0, 1, 0.05],
+      ],
+    },
+    {
+      title: "STEERING FORCE",
+      rows: [
+        ["flat.steerAccel", "road steer force", 400, 3000, 10],
+        ["flat.dampSteer", "road damping, steering", 0, 12, 0.1],
+        ["flat.maxSideSpeed", "road top side speed", 100, 500, 5],
+        ["tunnel.steerForce", "tunnel steer force", 5, 60, 0.1],
+        ["tunnel.dampSteer", "tunnel damping, steering", 0, 12, 0.1],
       ],
     },
   ];

@@ -254,11 +254,12 @@ const straightTube = (ship = 0, up = {}) => {
   const path = g.track.path;
   g.track.path = (at) => ({ ...path(at), bend: 0 });
   Object.assign(g.p, { z, tube: true, a: Math.PI / 2, w: 0, v: g.stat.speed });
-  g.hold = (control, boosted = false) => {
+  // `analog`: the input is a stick's, which steers without the key ramp.
+  g.hold = (control, boosted = false, analog = false) => {
     g.p.z = z;
     g.time = 99;
     if (boosted) g.p.boost = 4; // held in the full-speed part of a boost
-    g.update(TR.STEP, control);
+    g.update(TR.STEP, control, false, analog);
   };
   return g;
 };
@@ -632,10 +633,10 @@ for (const [ship, up, label] of [
     Math.abs(TR.deadzone(zone + (1 - zone) / 2, zone) - 0.5) < 1e-9,
     "between them the stick is proportional",
   );
-  // In a tunnel, half the input is half the steering push.
+  // In a tunnel, half the stick is half the steering push.
   const spin = (c) => {
     const g = straightTube();
-    g.hold(c);
+    g.hold(c, false, true);
     return g.p.w;
   };
   check(
@@ -651,7 +652,7 @@ for (const [ship, up, label] of [
   const slide = (c) => {
     const g = clearCourse(0);
     Object.assign(g.p, { z: 600, v: g.stat.speed });
-    g.update(TR.STEP, c);
+    g.update(TR.STEP, c, false, true);
     return g.p.vx;
   };
   check(
@@ -2188,6 +2189,316 @@ for (let i = 0; i < TR.courses.length + 3; i++) {
     share >= 0.25 && share <= 0.7,
     `track ${i + 1}: about half the tunnel hazards are on the natural line`,
   );
+}
+// ---- Playtest pass 1: steering weight ----
+{
+  const WEIGHT = TR.TUNING.weight,
+    BODY = TR.TUNING.body,
+    CAMERA = TR.TUNING.camera;
+  const [vector, viper, bulwark] = TR.SHIPS.map((s) => WEIGHT[s.name]);
+  check(
+    Math.abs(vector.ramp - 0.12) < 0.03,
+    "the Vector's steering ramp is about 0.12 s",
+  );
+  check(
+    Math.abs(vector.roadCoast - 4.5) < 0.6 &&
+      Math.abs(vector.tunnelCoast - 5) < 0.6,
+    "the Vector coasts on damping of about 4.5 on the road and 5 in a tunnel",
+  );
+  check(
+    Math.abs(CAMERA.sideFollow - 0.45) < 0.06,
+    "the camera follows about 0.45 of the craft's sideways position",
+  );
+  check(
+    bulwark.ramp > vector.ramp && vector.ramp > viper.ramp,
+    "heavier craft have a longer steering ramp",
+  );
+  check(
+    bulwark.roadCoast < vector.roadCoast &&
+      vector.roadCoast < viper.roadCoast &&
+      bulwark.tunnelCoast < vector.tunnelCoast &&
+      vector.tunnelCoast < viper.tunnelCoast,
+    "heavier craft carry further after the steering is let go",
+  );
+  // A game held at one spot of a straight road at cruise.
+  const onRoad = (ship) => {
+    const g = clearCourse(0, ship);
+    const z = 600;
+    g.roadLimit = () => 1e6; // no rails in the way
+    g.hold = (control, analog = false) => {
+      Object.assign(g.p, { z, v: g.stat.speed, tube: false });
+      g.time = 99;
+      g.update(TR.STEP, control, false, analog);
+    };
+    return g;
+  };
+  const seconds = (n) => Math.round(n / TR.STEP);
+  const carried = [],
+    swung = [];
+  TR.SHIPS.forEach((ship, index) => {
+    const w = WEIGHT[ship.name],
+      rampSteps = Math.round(w.ramp / TR.STEP);
+    // The ramp. A key press reaches full steer after the ramp time, not
+    // before, and falls away as slowly. A stick steers at once.
+    const g = onRoad(index);
+    for (let i = 0; i < rampSteps - 2; i++) g.hold(1);
+    check(
+      g.p.steer > 0.5 && g.p.steer < 1,
+      `${ship.name}: a key press is still easing in just before its ramp time`,
+    );
+    for (let i = 0; i < 4; i++) g.hold(1);
+    check(g.p.steer === 1, `${ship.name}: and is at full steer just after it`);
+    for (let i = 0; i < rampSteps - 2; i++) g.hold(0);
+    check(
+      g.p.steer > 0 && g.p.steer < 0.5,
+      `${ship.name}: a released key is still easing out just before its ramp time`,
+    );
+    for (let i = 0; i < 4; i++) g.hold(0);
+    check(g.p.steer === 0, `${ship.name}: and steers nothing just after it`);
+    const stick = onRoad(index);
+    stick.hold(0.6, true);
+    check(stick.p.steer === 0.6, `${ship.name}: a stick steers directly`);
+    stick.hold(-1, true);
+    check(stick.p.steer === -1, `${ship.name}: at once, either way`);
+    // Carry on the road: steer to full sideways speed, let go, and see how
+    // far the craft still travels sideways.
+    const road = onRoad(index);
+    for (let i = 0; i < seconds(1.5); i++) road.hold(1);
+    const from = road.p.x,
+      speed = road.p.vx;
+    for (let i = 0; i < seconds(3); i++) road.hold(0);
+    const carry = road.p.x - from;
+    carried.push(carry / speed); // seconds of sideways travel kept
+    check(
+      carry > speed / 8 + 1 && Math.abs(road.p.vx) < 1,
+      `${ship.name}: carries on sideways after release, further than before this pass (${carry.toFixed(0)} u)`,
+    );
+    check(
+      Math.abs(carry / speed - (1 / w.roadCoast + w.ramp / 2)) < 0.06,
+      `${ship.name}: by about its coast damping and half its ramp`,
+    );
+    // Carry in a tunnel: hold the craft up the wall, let go, and it swings
+    // past the floor before it settles.
+    const tube = straightTube(index);
+    for (let i = 0; i < seconds(1.5); i++) tube.hold(-1);
+    const up = around(tube);
+    let past = 0;
+    for (let i = 0; i < seconds(4); i++) {
+      tube.hold(0);
+      past = Math.min(past, around(tube));
+    }
+    swung.push(-past / up);
+    check(up > 0.5, `${ship.name}: full steer holds it up the wall`);
+    check(
+      -past > 0.02 * up && -past < 0.4 * up,
+      `${ship.name}: let go, it swings a little past the floor (${(-past / DEG).toFixed(1)} degrees)`,
+    );
+    check(
+      Math.abs(around(tube)) < 0.01 && Math.abs(tube.p.w) < 0.01,
+      `${ship.name}: and settles on the floor`,
+    );
+    // Body. Steering right rolls the craft to the right and turns its nose
+    // right, on the road and in a tunnel; left is the mirror image.
+    for (const [where, make] of [
+      ["road", () => onRoad(index)],
+      ["tunnel", () => straightTube(index)],
+    ]) {
+      const right = make(),
+        left = make();
+      for (let i = 0; i < seconds(3); i++) {
+        right.hold(1);
+        left.hold(-1);
+      }
+      check(
+        right.p.bank > 0.95 * BODY.rollSteer &&
+          right.p.yaw > 0.95 * BODY.yawSteer,
+        `${ship.name}, ${where}: rolls and turns its nose into a right turn`,
+      );
+      check(
+        Math.abs(left.p.bank + right.p.bank) < 1e-9 &&
+          Math.abs(left.p.yaw + right.p.yaw) < 1e-9,
+        `${ship.name}, ${where}: left is the mirror of right`,
+      );
+      // Let go: it rocks a little past level, the other way, then levels.
+      // In a tunnel it is also swinging back down the wall, which adds to it.
+      let rock = 0;
+      for (let i = 0; i < seconds(3); i++) {
+        right.hold(0);
+        rock = Math.min(rock, right.p.bank);
+      }
+      check(
+        rock < -0.005 &&
+          rock > -(where === "road" ? 0.25 : 0.4) * BODY.rollSteer,
+        `${ship.name}, ${where}: a small counter-rock when steering stops (${(-rock / DEG).toFixed(1)} degrees)`,
+      );
+      check(
+        Math.abs(right.p.bank) < 0.005 && Math.abs(right.p.yaw) < 0.005,
+        `${ship.name}, ${where}: then it is level and straight`,
+      );
+    }
+  });
+  check(
+    carried[2] > carried[0] && carried[0] > carried[1],
+    "on the road the Bulwark carries longest and the Viper shortest",
+  );
+  check(
+    swung[2] > swung[0] && swung[0] > swung[1],
+    "in a tunnel the Bulwark swings furthest past the floor and the Viper least",
+  );
+  // The roll is stronger than before this pass, when a craft at full
+  // sideways speed banked 0.001 rad per u/s.
+  {
+    const g = onRoad(0);
+    for (let i = 0; i < seconds(1.5); i++) g.hold(1);
+    check(
+      g.p.bank > 1.3 * 0.001 * g.p.vx,
+      "the roll into a turn is stronger than before this pass",
+    );
+  }
+  // The nose really is drawn turned: its tip moves right on screen, and the
+  // tail left, when the craft yaws right.
+  {
+    const renderer = new TR.Renderer({ getContext: () => ({}) });
+    const g = onRoad(0);
+    g.hold(0);
+    const ends = () => {
+      renderer.setCamera(g);
+      const points = renderer
+        .craftFaces(g)
+        .flatMap(([f, v]) => f.p.map((q, i) => ({ z: q[2], x: v[i][0] })));
+      const nose = points.reduce((a, b) => (b.z > a.z ? b : a)),
+        tail = points.reduce((a, b) => (b.z < a.z ? b : a));
+      return { nose: nose.x, tail: tail.x };
+    };
+    const straight = ends();
+    g.p.yaw = BODY.yawSteer;
+    const turned = ends();
+    check(
+      turned.nose > straight.nose + 1 && turned.tail < straight.tail - 1,
+      "a craft that yaws right is drawn with its nose to the right",
+    );
+  }
+  // Camera. Near the centre line it follows `sideFollow` of the craft's
+  // sideways position, and with a lag: put the craft to one side and the
+  // view is still catching up a tenth of a second later, and has arrived a
+  // second after that.
+  {
+    const g = onRoad(0);
+    const put = () => Object.assign(g.p, { x: 10, vx: 0 });
+    put();
+    g.hold(0);
+    put();
+    for (let i = 1; i < seconds(0.1); i++) {
+      g.hold(0);
+      put();
+    }
+    const share = g.camX / (10 * CAMERA.sideFollow);
+    check(
+      share > 0.2 && share < 0.6,
+      `the view lags the craft: ${Math.round(share * 100)}% of the way after 0.1 s`,
+    );
+    for (let i = 0; i < seconds(1.5); i++) {
+      g.hold(0);
+      put();
+    }
+    check(
+      Math.abs(g.camX / 10 - CAMERA.sideFollow) < 0.02,
+      "and then follows its share of the craft's sideways position",
+    );
+  }
+  {
+    const renderer = new TR.Renderer({ getContext: () => ({}) });
+    // The view rolls about the craft: a roll tilts the world and leaves the
+    // craft where it was on screen.
+    const g = onRoad(0);
+    Object.assign(g.p, { x: 60 });
+    g.hold(0);
+    const where = (roll) => {
+      g.camRoll = roll;
+      renderer.setCamera(g);
+      return [
+        renderer.project(g.p.z, g.p.sx, g.p.sy),
+        renderer.project(g.p.z + 600, -80, g.p.sy),
+      ];
+    };
+    const [craft, far] = where(0),
+      [craftRolled, farRolled] = where(0.15);
+    check(
+      Math.hypot(craft[0] - craftRolled[0], craft[1] - craftRolled[1]) < 0.01,
+      "a camera roll does not move the craft on screen",
+    );
+    check(
+      Math.hypot(far[0] - farRolled[0], far[1] - farRolled[1]) > 5,
+      "it tilts the world round it",
+    );
+    // A rolled craft turns about its low side: its lowest point on screen
+    // is no lower than when it is level.
+    const lowest = (bank) => {
+      g.camRoll = 0;
+      g.p.bank = bank;
+      return renderer.craftBounds(g)[3];
+    };
+    const level = lowest(0);
+    check(
+      lowest(BODY.rollSteer) <= level + 2 &&
+        lowest(-BODY.rollSteer) <= level + 2,
+      "a rolled craft does not sink its low side into the road",
+    );
+    // Steered hard from rail to rail and back, at a crawl, at cruise and
+    // in a boost, every vehicle stays whole on screen between the HUD bars
+    // at every step: the lagging view never lets it out.
+    const VIEW = { left: 0, top: 36, right: TR.W, bottom: 350 };
+    TR.SHIPS.forEach((ship, index) => {
+      for (const pace of [0.2, 1, TR.TUNING.boost.multiplier]) {
+        const d = clearCourse(2, index);
+        const road = d.track.segs
+          .filter((s) => s.type === "flat")
+          .reduce((a, b) => (b.w > a.w ? b : a));
+        const z = (road.z0 + road.z1) / 2;
+        let out = 0;
+        const steer = (n, control) => {
+          for (let i = 0; i < n; i++) {
+            Object.assign(d.p, { z, v: d.stat.speed * pace, tube: false });
+            if (pace > 1) d.p.boost = 3;
+            d.time = 99;
+            d.update(TR.STEP, control);
+            d.p.z = z;
+            const b = renderer.craftBounds(d);
+            out = Math.max(
+              out,
+              VIEW.left - b[0],
+              b[2] - VIEW.right,
+              VIEW.top - b[1],
+              b[3] - VIEW.bottom,
+            );
+          }
+        };
+        steer(seconds(2), 1);
+        steer(seconds(2), -1);
+        steer(seconds(1), 1);
+        steer(seconds(0.5), 0);
+        check(
+          out <= 0,
+          `${ship.name} at ${pace} of cruise: whole on screen all the way from rail to rail (${out.toFixed(0)} px out)`,
+        );
+      }
+    });
+  }
+  // The steering in effect is part of the game's state, so a run with the
+  // ramp is as repeatable as one without.
+  {
+    const play = (analog) => {
+      const g = clearCourse(1);
+      for (let i = 0; i < 120 * 8; i++)
+        g.update(TR.STEP, Math.sign(Math.sin(i / 37)), true, analog);
+      return JSON.stringify(g.p);
+    };
+    check(play(false) === play(false), "a keyboard run repeats exactly");
+    check(
+      play(false) !== play(true),
+      "and differs from the same inputs on a stick",
+    );
+  }
 }
 // ---- Playtest pass 1: the hidden tuning panel ----
 {

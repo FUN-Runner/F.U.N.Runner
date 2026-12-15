@@ -120,7 +120,14 @@
   // Gamepad: polled every frame. The stick steers as a float from -1 to 1
   // with the deadzone removed; buttons act on the frame they go down.
   const PAD = TR.TUNING.input;
-  const pad = { steer: 0, fire: false, was: {}, connected: false };
+  // `digital`: the d-pad is steering, which is eased as a key is.
+  const pad = {
+    steer: 0,
+    digital: false,
+    fire: false,
+    was: {},
+    connected: false,
+  };
   // Every button counted as held, so that none "goes down" until released.
   const ALL_HELD = Object.fromEntries(
     ["confirm", "back", "shock", "pause", "up", "down", "left", "right"].map(
@@ -134,6 +141,7 @@
   };
   function pollPad() {
     pad.steer = 0;
+    pad.digital = false;
     pad.fire = false;
     // While the window is not in front the pad is not read at all: it may
     // be steering some other program. A button still down when the window
@@ -167,6 +175,7 @@
     if (Object.values(now).some(Boolean)) audio.init();
     if (hit("pause")) pauseOrBack();
     else if (game.mode === "play") {
+      pad.digital = down(14) || down(15);
       pad.steer = down(14) ? -1 : down(15) ? 1 : TR.deadzone(x, game.deadzone);
       pad.fire = now.confirm || down(PAD.buttons.fireAlt);
       if (hit("shock")) game.shock();
@@ -200,12 +209,16 @@
     else steer.drop("mouse");
     if (pad.connected) steer.report("pad", pad.steer);
     else steer.drop("pad");
-    const control = steer.control;
+    const control = steer.control,
+      // The mouse and the stick steer by degrees; keys and the d-pad do not.
+      analog =
+        steer.device === "mouse" || (steer.device === "pad" && !pad.digital);
     while (acc >= TR.STEP) {
       game.update(
         TR.STEP,
         control,
         activePointer || held.has("Space") || held.has("KeyZ") || pad.fire,
+        analog,
       );
       acc -= TR.STEP;
     }
@@ -220,8 +233,8 @@
     pad,
     steer,
     panel,
-    step(n, control = 0, fire = false) {
-      for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire);
+    step(n, control = 0, fire = false, analog = false) {
+      for (let i = 0; i < n; i++) game.update(TR.STEP, control, fire, analog);
       renderer.render(game);
     },
     start(i = 0) {

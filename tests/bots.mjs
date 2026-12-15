@@ -22,6 +22,11 @@ const HOLD_REACH = 0.95; // rad from the natural line that steering can hold
 const HAZARDS = ["block", "armored", "drone", "gate"];
 const ROAD_ROOM = 75; // u kept from the centre of a road obstacle
 const SHOT_ROOM = 45; // u kept from the line of a flyer's shot
+// How hard the pilot steers. In a tunnel: `angle` per rad it is from where
+// it wants to be, plus `spin` per rad/s it is turning, which steadies it.
+// On the road: `side` per unit from where it wants to be, less `sideSpeed`
+// per u/s it is already moving sideways.
+export const PILOT = { angle: 4, spin: 0.75, side: 0.05, sideSpeed: 0.008 };
 // The pilot both scripted players share. `see` is how far ahead, in units,
 // it notices a star, an obstacle and a gate. `gain` scales how hard it
 // steers for a given distance from where it wants to be.
@@ -35,28 +40,28 @@ const pilot = (game, see, gain = 1) => {
   if (p.tube) {
     // Where the bot is heading: the star, or the line it would ride anyway.
     let target = star && star.env === "tube" ? star.a : null;
-    const hazard = game.objects
-      .filter(
+    // The nearest obstacle and the nearest gate in sight. When the gate
+    // comes first, the bot still starts round the obstacle beyond it, as
+    // far as the gate's opening lets it.
+    const inSight = game.objects.filter(
         (o) =>
           HAZARDS.includes(o.kind) &&
           !o.dead &&
           o.env === "tube" &&
           o.z + (o.len || 0) > p.z - 20 &&
           o.z < p.z + (o.kind === "gate" ? see.gate : see.hazard),
-      )
-      .reduce((a, o) => (!a || o.z < a.z ? o : a), null);
-    if (hazard) {
+      ),
+      nearest = (list) =>
+        list.reduce((a, o) => (!a || o.z < a.z ? o : a), null),
+      hazard = nearest(inSight),
+      block = nearest(inSight.filter((o) => o.kind !== "gate")),
+      gate = hazard && hazard.kind === "gate" ? hazard : null;
+    if (block) {
+      const hazard = block;
       const heading = target ?? Math.PI / 2 + game.track.naturalAngle(hazard.z);
       const ahead = wrap(heading - hazard.a); // where it wants to be
       const now = wrap(p.a - hazard.a); // where it is
-      if (hazard.kind === "gate") {
-        // Aim well inside the part of the opening the craft fits through.
-        const room =
-          TR.gateRoom(TR.gateOpening(game.track, hazard), game.halfWidth) *
-          GATE_AIM;
-        if (Math.abs(ahead) > room)
-          target = hazard.a + clamp(ahead, -room, room);
-      } else if (
+      if (
         Math.abs(ahead) < HAZARD_ROOM ||
         Math.abs(now) < HAZARD_ROOM ||
         Math.sign(ahead) !== Math.sign(now)
@@ -84,6 +89,15 @@ const pilot = (game, see, gain = 1) => {
             : spot(side);
       }
     }
+    if (gate) {
+      // Aim well inside the part of the opening the craft fits through.
+      const heading = target ?? Math.PI / 2 + game.track.naturalAngle(gate.z),
+        ahead = wrap(heading - gate.a),
+        room =
+          TR.gateRoom(TR.gateOpening(game.track, gate), game.halfWidth) *
+          GATE_AIM;
+      if (Math.abs(ahead) > room) target = gate.a + clamp(ahead, -room, room);
+    }
     // A road gate just past the tunnel mouth: leave the tunnel lined up
     // with its opening, since there is no time to do it afterwards.
     if (!hazard) {
@@ -106,7 +120,11 @@ const pilot = (game, see, gain = 1) => {
     // Positive control lowers the tunnel angle, so steer by the angle error
     // and damp with the current spin.
     return {
-      control: clamp(gain * (4 * wrap(p.a - target) + 0.3 * p.w), -1, 1),
+      control: clamp(
+        gain * (PILOT.angle * wrap(p.a - target) + PILOT.spin * p.w),
+        -1,
+        1,
+      ),
       fire: true,
     };
   }
@@ -174,7 +192,11 @@ const pilot = (game, see, gain = 1) => {
   const reach = game.roadLimit(p.z) - 6;
   targetX = clamp(targetX, -reach, reach);
   return {
-    control: clamp(gain * ((targetX - p.sx) * 0.05 - p.vx * 0.004), -1, 1),
+    control: clamp(
+      gain * ((targetX - p.sx) * PILOT.side - p.vx * PILOT.sideSpeed),
+      -1,
+      1,
+    ),
     fire: true,
   };
 };
@@ -193,7 +215,10 @@ export const lineBot = (game) =>
 //   reaction delay, lineBot's firm hand overshoots and swings from side to
 //   side. These gains are the ones that keep it closest to the line it is
 //   aiming for in each vehicle (found by a sweep over whole courses and
-//   three seeds, 2026-12-14); a lighter craft needs a lighter touch.
+//   three seeds, 2026-12-14); a lighter craft needs a lighter touch. The
+//   sweep was run again after playtest pass 1 gave the craft their steering
+//   weight: these gains were still the best, or within 4% of it, and were
+//   left alone.
 export const SLOPPY = {
   delay: 0.18,
   lookahead: 0.8,
